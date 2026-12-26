@@ -1,4 +1,10 @@
-# E-Commerce Fullstack
+# RIGFORCE STORE
+
+Hệ thống bán máy tính, linh kiện và gaming gear. Storefront phục vụ khách hàng, còn cổng nhân viên quản lý danh mục, kho, đơn hàng, vận chuyển và hậu mãi.
+
+[Triển khai production](docs/PRODUCTION_LAUNCH.md) · [Checklist mở bán](docs/SANDBOX_ACCEPTANCE.md) · [Trạng thái triển khai](docs/PROJECT_STATUS.md)
+
+[Giai đoạn 4 — GHN, Stripe, serial và hậu mãi](docs/PHASE_4_OPERATIONS.md).
 
 [Giai đoạn 4 — GHN, Stripe, serial và hậu mãi](docs/PHASE_4_OPERATIONS.md).
 
@@ -12,11 +18,7 @@
 
 **17/11/2026:** chủ dự án xác nhận định hướng sản phẩm kinh doanh **RIGFORCE STORE** (công nghệ/gear cho người dùng laptop/PC). Chưa nghiệm thu production; xem [danh sách thiếu, thông tin cần bổ sung và điều kiện mở bán](docs/PRODUCTION_READINESS.md). Giữ tên SKU/coupon và dữ liệu lịch sử đến khi có kế hoạch thay dữ liệu thật, không đổi chuỗi đại trà hoặc xóa nhãn demo để giả trạng thái đã vận hành.
 
-Dự án website thương mại điện tử phục vụ hai mục tiêu: học và củng cố Fullstack từ nền tảng, đồng thời xây dựng sản phẩm portfolio có nghiệp vụ, kiểm thử và khả năng vận hành thực tế.
-
-Mốc tiếp theo được chốt **17/11/2026**: [đưa website hiện tại thành bản công khai để giới thiệu và trải nghiệm](docs/RELEASE_PLAN.md), **chưa nhận đơn thật**. Giữ giao diện hiện tại, hoàn thiện dần độ ổn định/nội dung/SEO và kiểm production trước khi triển khai theo kế hoạch Docker/Nginx/CI/CD/AWS.
-
-Frontend mang phong cách cửa hàng PC, linh kiện và gaming gear. Ngày 06/11/2026: đã nối PostgreSQL → backend v2 → frontend cho catalog, tài khoản, giỏ, cấu hình PC và đặt/huỷ COD; xem phạm vi và bằng chứng ở [Project status](docs/PROJECT_STATUS.md). Mã v1 và Stripe cũ nằm ở `api/legacy/`, ngoài runtime. Dự án đang phát triển; chưa xác nhận sẵn sàng production.
+Môi trường AWS hiện tại dùng để nghiệm thu. Bản bán hàng cần bộ dữ liệu kinh doanh, SMTP, hai origin HTTPS và database production riêng.
 
 ## Các thành phần
 

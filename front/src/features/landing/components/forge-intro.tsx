@@ -1,9 +1,19 @@
-﻿import Image from "next/image";
+"use client";
+
+import Image from "next/image";
 import Link from "next/link";
 import { ArrowUpRight, Headphones, ShieldCheck, Truck } from "lucide-react";
+import { useCatalog } from "@/src/catalog/catalog-provider";
+import { useShop } from "@/src/providers/shop-provider";
 
 /** Ảnh ý tưởng thương hiệu; không đại diện SKU hoặc cấu hình đang bán. */
 export function ForgeIntro() {
+  const { customerAccountsEnabled } = useShop();
+  const { informationPages } = useCatalog();
+  const warrantyHref =
+    customerAccountsEnabled && !informationPages.warranty
+      ? "/warranty"
+      : "/pages/warranty";
   return (
     <section
       aria-labelledby="forge-intro-heading"
@@ -85,7 +95,7 @@ export function ForgeIntro() {
       </div>
       <nav
         aria-label="Dịch vụ Rigforge"
-        className="relative grid grid-cols-3 border-t border-white/15 bg-[#100b25]/30 px-4 py-2 text-rf-caption text-[#f0eaff] md:px-8 lg:px-12"
+        className="relative flex flex-wrap justify-between gap-x-4 border-t border-white/15 bg-[#100b25]/30 px-4 py-2 text-rf-caption text-[#f0eaff] md:px-8 lg:px-12"
       >
         <Link
           href="/support"
@@ -95,19 +105,21 @@ export function ForgeIntro() {
           Tư vấn
         </Link>
         <Link
-          href="/pages/warranty"
+          href={warrantyHref}
           className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-1 hover:bg-white/10 focus-visible:outline-rf-cyan"
         >
           <ShieldCheck size={17} className="text-rf-ember" />
           Bảo hành
         </Link>
-        <Link
-          href="/pages/shipping"
-          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-1 hover:bg-white/10 focus-visible:outline-rf-cyan md:justify-end"
-        >
-          <Truck size={17} className="text-rf-cyan" />
-          Giao hàng
-        </Link>
+        {(!customerAccountsEnabled || informationPages.shipping) && (
+          <Link
+            href="/pages/shipping"
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-1 hover:bg-white/10 focus-visible:outline-rf-cyan md:justify-end"
+          >
+            <Truck size={17} className="text-rf-cyan" />
+            Giao hàng
+          </Link>
+        )}
       </nav>
     </section>
   );

@@ -2,8 +2,8 @@ import { Suspense, type ReactNode } from "react";
 import { StoreHeader } from "./store-header";
 import { StoreFooter } from "./store-footer";
 import { StoreQuickNav } from "./store-quick-nav";
-import { CheckoutContent } from "./checkout-content";
 import { ShowroomSection } from "@/src/features/landing/components/showroom-section";
+import { ShowcaseContent } from "@/src/features/content/showcase-content";
 import Link from "next/link";
 import { BrandLogo } from "@/src/components/storefront";
 import { StoreRouteMarker } from "./store-route-marker";
@@ -47,27 +47,27 @@ export function StoreLayout({ children }: { children: ReactNode }) {
       >
         <StoreHeader />
       </Suspense>
-      <div className={tw.minisite_header}>
-        <div className="rf-container max-w-[var(--rf-content)] w-full px-[var(--rf-content-gutter)] mx-auto max-[768px]:px-4 print:p-0">
-          <BrandLogo />
-          <nav aria-label="Điều hướng chiến dịch">
-            <Link href="/">Trang chủ</Link>
-            <Link href="/promotions">Khuyến mãi</Link>
-            <Link href="/support">Liên hệ</Link>
-            <Link href="/pages/installments">Trả góp</Link>
-          </nav>
-          <CheckoutContent>
+      <ShowcaseContent>
+        <div className={tw.minisite_header}>
+          <div className="rf-container max-w-[var(--rf-content)] w-full px-[var(--rf-content-gutter)] mx-auto max-[768px]:px-4 print:p-0">
+            <BrandLogo />
+            <nav aria-label="Điều hướng chiến dịch">
+              <Link href="/">Trang chủ</Link>
+              <Link href="/promotions">Khuyến mãi</Link>
+              <Link href="/support">Liên hệ</Link>
+              <Link href="/pages/installments">Trả góp</Link>
+            </nav>
             <span>RIGFORGE · BẢN TRẢI NGHIỆM</span>
-          </CheckoutContent>
+          </div>
         </div>
-      </div>
+      </ShowcaseContent>
       <main
         id="main-content"
         className="rf-container rf-main max-w-[var(--rf-content)] w-full min-h-[55vh] pb-13 px-[var(--rf-content-gutter)] mx-auto max-[768px]:pb-8 max-[768px]:px-4 print:p-0"
       >
         {children}
       </main>
-      <CheckoutContent>
+      <ShowcaseContent>
         <Suspense fallback={null}>
           <WelcomePromotion />
         </Suspense>
@@ -77,7 +77,7 @@ export function StoreLayout({ children }: { children: ReactNode }) {
             <ShowroomSection />
           </div>
         </div>
-      </CheckoutContent>
+      </ShowcaseContent>
       <StoreFooter />
       <StoreQuickNav />
     </div>

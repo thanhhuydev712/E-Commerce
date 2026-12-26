@@ -8,6 +8,7 @@ import { PartnerBrands } from "./components/partner-brands";
 import { LandingMotion } from "./components/landing-motion";
 import { motion } from "@/src/components/ui/motion";
 import { ProductCollections } from "./components/product-collections";
+import { ShowcaseContent } from "@/src/features/content/showcase-content";
 
 /** Showroom thương hiệu; giá, tồn và chiến dịch vẫn đọc từ CatalogProvider/API. */
 export default function LandingPage() {
@@ -21,7 +22,9 @@ export default function LandingPage() {
       <ForgeStudio />
       <CatalogDirectory />
       <ForgeJournal />
-      <PartnerBrands />
+      <ShowcaseContent>
+        <PartnerBrands />
+      </ShowcaseContent>
       <FloatingSupport />
       <LandingMotion />
     </div>

@@ -18,6 +18,7 @@ async function AccountRoute({
     "reviews",
     "returns",
     "warranties",
+    "after-sales",
     "support",
     "notifications",
     "preferences",

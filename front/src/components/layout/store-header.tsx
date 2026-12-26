@@ -132,6 +132,9 @@ const topLinks = [
   { label: "Xây dựng cấu hình", href: "/pc-builder", icon: MonitorCog },
   { label: "Thông tin hỗ trợ", href: "/support", icon: Headphones },
 ];
+const storeLinks = topLinks.filter(
+  ({ href }) => href === "/pc-builder" || href === "/support",
+);
 const promotionLinks = [
   {
     href: "/products?category=pc",
@@ -161,7 +164,17 @@ const promotionLinks = [
 ];
 /** Header ba lớp theo ảnh: utility bar → logo/danh mục/search → pill khuyến mãi. */
 export function StoreHeader() {
-  const { storeMenu } = useCatalog().presentation;
+  const { categories, presentation } = useCatalog();
+  const shop = useShop();
+  const storeMenu = shop.customerAccountsEnabled
+    ? categories.map((category) => ({
+        id: category.id,
+        icon: category.icon,
+        label: category.name,
+        href: `/categories/${encodeURIComponent(category.id)}`,
+        groups: [],
+      }))
+    : (presentation.storeMenu ?? []);
 
   const [menu, setMenu] = useState(false);
   const [active, setActive] = useState("pc");
@@ -174,7 +187,6 @@ export function StoreHeader() {
   const trigger = useRef<HTMLButtonElement>(null);
   const selection =
     storeMenu.find((group) => group.id === active) ?? storeMenu[0];
-  const shop = useShop();
   const quantity = shop.cart.reduce((sum, line) => sum + line.quantity, 0);
   const close = () => setMenu(false);
   useEffect(() => {
@@ -226,16 +238,14 @@ export function StoreHeader() {
           className="rf-container max-w-none w-full px-[50px] mx-auto max-[768px]:px-4 print:p-0"
           aria-label="Thông tin cửa hàng"
         >
-          {topLinks
-            .filter(
-              (link) => !shop.codCheckoutEnabled || link.href !== "/showrooms",
-            )
-            .map(({ label, href, icon: Icon }) => (
+          {(shop.customerAccountsEnabled ? storeLinks : topLinks).map(
+            ({ label, href, icon: Icon }) => (
               <Link href={href} key={href}>
                 <Icon size={16} />
                 {label}
               </Link>
-            ))}
+            ),
+          )}
         </nav>
       </div>
       <header className="rf-header rf-reference-header sticky top-0 z-40 w-full bg-[#fffcf7] bg-none shadow-none border-b border-rf-border print:hidden!">
@@ -284,7 +294,7 @@ export function StoreHeader() {
             </Link>
           </div>
         </div>
-        {menu && (
+        {menu && selection && (
           <div className="rf-container rf-menu-wrap max-w-none w-full absolute top-full left-0 right-0 z-50 px-[50px] mx-auto max-[768px]:px-4 print:p-0">
             <div id="rf-menu" className={tw.mega_menu}>
               <nav aria-label="Danh mục cửa hàng">
@@ -330,38 +340,43 @@ export function StoreHeader() {
           </div>
         )}
       </header>
-      <div className={tw.reference_pills_container} aria-label="Ưu đãi nổi bật">
+      {!shop.customerAccountsEnabled && (
         <div
-          id="rf-promotion-marquee"
-          ref={marquee}
-          className={tw.reference_pills_track}
-          data-continuous-motion
+          className={tw.reference_pills_container}
+          aria-label="Ưu đãi nổi bật"
         >
-          {[false, true].map((copy) => (
-            <div
-              key={String(copy)}
-              className={`${tw.reference_pills_group}${copy ? " print:hidden" : ""}`}
-              aria-hidden={copy || undefined}
-            >
-              {marqueeLinks.map(({ href, label, icon: Icon }, index) => (
-                <Link
-                  href={href}
-                  key={`${href}-${index}`}
-                  aria-hidden={
-                    copy || index >= promotionLinks.length || undefined
-                  }
-                  tabIndex={
-                    copy || index >= promotionLinks.length ? -1 : undefined
-                  }
-                >
-                  <Icon size={14} aria-hidden="true" />
-                  {label}
-                </Link>
-              ))}
-            </div>
-          ))}
+          <div
+            id="rf-promotion-marquee"
+            ref={marquee}
+            className={tw.reference_pills_track}
+            data-continuous-motion
+          >
+            {[false, true].map((copy) => (
+              <div
+                key={String(copy)}
+                className={`${tw.reference_pills_group}${copy ? " print:hidden" : ""}`}
+                aria-hidden={copy || undefined}
+              >
+                {marqueeLinks.map(({ href, label, icon: Icon }, index) => (
+                  <Link
+                    href={href}
+                    key={`${href}-${index}`}
+                    aria-hidden={
+                      copy || index >= promotionLinks.length || undefined
+                    }
+                    tabIndex={
+                      copy || index >= promotionLinks.length ? -1 : undefined
+                    }
+                  >
+                    <Icon size={14} aria-hidden="true" />
+                    {label}
+                  </Link>
+                ))}
+              </div>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
     </>
   );
 }

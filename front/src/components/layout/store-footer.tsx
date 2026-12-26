@@ -1,4 +1,7 @@
-﻿import { CheckoutContent, CommerceOnlyLink } from "./checkout-content";
+﻿"use client";
+
+import { useCatalog } from "@/src/catalog/catalog-provider";
+import { useShop } from "@/src/providers/shop-provider";
 import Link from "next/link";
 import { ArrowUpRight, Plus } from "lucide-react";
 import { BrandLogo } from "@/src/components/storefront/brand-logo";
@@ -59,22 +62,28 @@ const columns = [
 ];
 
 function FooterLinks({ links }: { links: string[][] }) {
+  const shop = useShop();
+  const { informationPages, articles } = useCatalog();
   return (
     <ul className={tw.links}>
       {links.map(([label, href]) => {
-        const item = (
+        if (href.startsWith("/pages/") && !informationPages[href.slice(7)])
+          return null;
+        if (shop.customerAccountsEnabled) {
+          if (
+            href === "/showrooms" ||
+            href === "/promotions" ||
+            href === "/warranty"
+          )
+            return null;
+          if (href === "/articles" && !articles.length) return null;
+          if (href === "/account/orders" && !shop.codCheckoutEnabled)
+            return null;
+        }
+        return (
           <li key={href}>
             <Link href={href}>{label}</Link>
           </li>
-        );
-        if (href === "/showrooms")
-          return <CheckoutContent key={href}>{item}</CheckoutContent>;
-        return href.startsWith("/account/") || href === "/warranty" ? (
-          <CommerceOnlyLink href={href} key={href}>
-            {item}
-          </CommerceOnlyLink>
-        ) : (
-          item
         );
       })}
     </ul>
@@ -84,6 +93,8 @@ function FooterLinks({ links }: { links: string[][] }) {
 // Hai cách trình bày dùng cùng nguồn link; bản ẩn không tham gia thứ tự Tab.
 // Disclosure native giữ footer mobile gọn mà không cần hydration hoặc client state.
 export function StoreFooter() {
+  const { informationPages } = useCatalog();
+  const shop = useShop();
   return (
     <footer className={tw.footer}>
       <div className={tw.grid}>
@@ -92,12 +103,14 @@ export function StoreFooter() {
           <p className="mt-4 mb-3 max-w-[28ch] text-rf-small leading-relaxed text-rf-muted">
             Máy tính và linh kiện, chọn theo cách của bạn.
           </p>
-          <Link
-            href="/pages/about"
-            className="inline-flex items-center gap-1 text-rf-caption font-semibold text-rf-accent hover:text-rf-accent-hover"
-          >
-            Khám phá Rigforge <ArrowUpRight size={15} aria-hidden="true" />
-          </Link>
+          {informationPages.about && (
+            <Link
+              href="/pages/about"
+              className="inline-flex items-center gap-1 text-rf-caption font-semibold text-rf-accent hover:text-rf-accent-hover"
+            >
+              Giới thiệu cửa hàng <ArrowUpRight size={15} aria-hidden="true" />
+            </Link>
+          )}
         </div>
         {columns.map((column) => (
           <div key={column.title} className="min-w-0">
@@ -123,18 +136,9 @@ export function StoreFooter() {
       </div>
       <div className={tw.bottom}>
         <p className="shrink-0">© 2026 RIGFORCE STORE</p>
-        <p className="max-w-[75ch] min-[769px]:text-right">
-          <CheckoutContent
-            cod={
-              <Link href="/account/orders">
-                Theo dõi đơn hàng và vận chuyển
-              </Link>
-            }
-          >
-            Bản demo học tập · Giá, ưu đãi và chính sách là dữ liệu minh họa.
-            Không phát sinh giao dịch thật.
-          </CheckoutContent>
-        </p>
+        {shop.codCheckoutEnabled && (
+          <Link href="/account/orders">Theo dõi đơn hàng và vận chuyển</Link>
+        )}
       </div>
     </footer>
   );

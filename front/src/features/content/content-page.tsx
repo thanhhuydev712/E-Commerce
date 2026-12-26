@@ -70,14 +70,20 @@ const tw = {
 /** Nội dung thuần giữ ở server; khi có CMS chỉ thay nguồn paragraphs. */
 export function InformationPage({ slug }: { slug: string }) {
   const { informationPages } = useCatalog();
+  const { customerAccountsEnabled } = useShop();
   const page = informationPages[slug];
+  if (!page) {
+    return <p role="status">Nội dung này hiện không có sẵn.</p>;
+  }
   return (
     <>
       <Breadcrumb current={page.title} />
       <article className={tw.panel_prose}>
-        <span className="rf-eyebrow inline-flex items-center text-rf-caption font-bold tracking-[1.6px] text-rf-green gap-2 max-[768px]:text-rf-caption max-[768px]:tracking-[1px]">
-          RIGFORGE · THÔNG TIN MINH HỌA
-        </span>
+        {!customerAccountsEnabled && (
+          <span className="rf-eyebrow inline-flex items-center text-rf-caption font-bold tracking-[1.6px] text-rf-green gap-2 max-[768px]:text-rf-caption max-[768px]:tracking-[1px]">
+            RIGFORGE · THÔNG TIN MINH HỌA
+          </span>
+        )}
         <h1>{page.title}</h1>
         {page.paragraphs.map((paragraph) => (
           <p key={paragraph}>{paragraph}</p>
@@ -92,6 +98,7 @@ export function InformationPage({ slug }: { slug: string }) {
 
 export function ArticlesPage({ slug }: { slug?: string }) {
   const { articles } = useCatalog();
+  const { customerAccountsEnabled } = useShop();
 
   const article = articles.find((item) => item.id === slug);
   if (article)
@@ -104,24 +111,27 @@ export function ArticlesPage({ slug }: { slug?: string }) {
         <div className="rf-news-article-layout grid grid-cols-[1.65fr_1fr] items-start gap-6.25 max-[768px]:grid-cols-[1fr] [&_.rf-article-page]:max-w-full [&_.rf-article-page]:m-0">
           <article className={tw.article_page_prose}>
             <span className="rf-eyebrow inline-flex items-center text-rf-caption font-bold tracking-[1.6px] text-rf-green gap-2 max-[768px]:text-rf-caption max-[768px]:tracking-[1px]">
-              {article.tag} · NỘI DUNG MINH HỌA
+              {article.tag}
+              {!customerAccountsEnabled && " · NỘI DUNG MINH HỌA"}
             </span>
             <h1>{article.title}</h1>
-            <div className="rf-news-article-cover relative h-82.5 my-5 [&_img]:object-cover max-[768px]:h-55">
-              <Image
-                src={article.image}
-                alt="Cấu hình PC Gaming minh họa"
-                fill
-                sizes="(max-width: 767px) 100vw, 760px"
-              />
-            </div>
+            {article.image && (
+              <div className="rf-news-article-cover relative h-82.5 my-5 [&_img]:object-cover max-[768px]:h-55">
+                <Image
+                  src={article.image}
+                  alt=""
+                  fill
+                  sizes="(max-width: 767px) 100vw, 760px"
+                />
+              </div>
+            )}
             <p>{article.content}</p>
             <Link href="/pc-builder" className={tw.btn}>
               Thử ráp cấu hình của bạn <ArrowRight size={16} />
             </Link>
           </article>
           <aside className={tw.panel_related_articles}>
-            <h2>BÀI VIẾT ĐƯỢC QUAN TÂM</h2>
+            <h2>Bài viết khác</h2>
             <ol>
               {articles
                 .filter((item) => item.id !== article.id)
@@ -138,7 +148,26 @@ export function ArticlesPage({ slug }: { slug?: string }) {
   return (
     <>
       <Breadcrumb current="Góc công nghệ" />
-      <ReferenceJournal standalone />
+      {customerAccountsEnabled ? (
+        <section className={tw.panel_related_articles}>
+          <h1>Góc công nghệ</h1>
+          {articles.length ? (
+            <ul className="grid gap-4">
+              {articles.map((item) => (
+                <li key={item.id}>
+                  <Link href={`/articles/${item.id}`} className={tw.text_link}>
+                    {item.title}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p>Chưa có bài viết.</p>
+          )}
+        </section>
+      ) : (
+        <ReferenceJournal standalone />
+      )}
     </>
   );
 }
@@ -155,8 +184,8 @@ export function SupportPage() {
           </span>
           <h1>Bạn cần hỗ trợ điều gì?</h1>
           <p>
-            {codCheckoutEnabled
-              ? "Theo dõi đơn hàng và liên hệ cửa hàng trong tài khoản của bạn."
+            {customerAccountsEnabled
+              ? "Gửi yêu cầu và xem phản hồi của cửa hàng trong tài khoản của bạn."
               : "Thông tin hướng dẫn cho bản trải nghiệm Rigforge."}
           </p>
         </div>
@@ -189,9 +218,11 @@ export function SupportPage() {
         <h2>Câu hỏi thường gặp</h2>
         {[
           {
-            question: "Trang này có bán hàng và thu tiền thật không?",
+            question: customerAccountsEnabled
+              ? "Tôi đặt hàng và thanh toán bằng cách nào?"
+              : "Trang này có bán hàng và thu tiền thật không?",
             answer: codCheckoutEnabled
-              ? "Bạn có thể đặt hàng COD và thanh toán khi nhận hàng. Vào Đơn hàng của tôi để xem vận đơn."
+              ? "Thêm sản phẩm vào giỏ rồi chọn phương thức thanh toán hiển thị tại bước đặt hàng. Vào Đơn hàng của tôi để theo dõi giao hàng."
               : customerAccountsEnabled
                 ? "Bạn có thể lưu cấu hình PC và thêm sản phẩm vào giỏ. Cửa hàng chưa nhận đơn hoặc thanh toán."
                 : "Đây là môi trường development. Đơn COD được lưu trên server; chưa có thu tiền hay giao hàng thật.",

@@ -56,16 +56,24 @@ Generate Prisma, build và lint hai ứng dụng, định dạng frontend, 78 ca
 
 Docker Engine 29.5.2 đã build API, công cụ migration và frontend cho linux/amd64 từ bản mã đang làm việc. Migration và seed với database mới đã qua. Smoke Nginx đọc 183 sản phẩm, HTML của ba trang, ảnh media và kiểm tra Origin. Diễn tập HTTPS và PostgreSQL TLS đạt 14 kiểm tra, gồm quyền DB chỉ đọc, từ chối CA sai, xác minh migration, khôi phục catalog/media và giữ dữ liệu qua lần thay container. Kiểm quyền đọc khóa trên Linux qua. Đã dọn stack thử. [Bằng chứng](verification/2026-12-26-linux-docker-ci.json)
 
-Khi khởi động trên DB trống, health check vào trang chủ có thể trả HTTP 200 trong khi log frontend báo thiếu cấu hình hiển thị. Cần nạp cấu hình cửa hàng trước khi chuyển lưu lượng và kiểm tra nội dung trang sau seed/import. Phép thử này chạy các bước Docker của CI trên máy. GitHub Actions cần chạy lại trên SHA ứng viên đã được phép đẩy.
+Khi khởi động trên DB trống, health check vào trang chủ có thể trả HTTP 200 trong khi log frontend báo thiếu cấu hình hiển thị. Cần nạp cấu hình cửa hàng trước khi chuyển lưu lượng và kiểm tra nội dung trang sau seed/import. Lượt chạy cục bộ được đối chiếu với kết quả GitHub Actions dưới đây.
+
+## GitHub Actions
+
+Commit `fa943068988a036398133a4857d31e43c9c4e842` trên nhánh `ci/rigforce-linux-20261226` đã qua workflow CI. Các job `changes`, `application`, `docker`, `infrastructure` và `required` đều thành công. Job Docker đã build image Linux, chạy migration và seed, smoke qua Nginx, kiểm quyền khóa Linux và diễn tập TLS, preview chỉ đọc, khôi phục DB/media. [Kết quả GitHub Actions](https://github.com/thanhhuydev712/E-Commerce/actions/runs/51970794219)
+
+SHA này đã được đưa lên `develop` và triển khai thành công lên AWS staging ở chế độ demo. Sau triển khai, HTTPS, API health, catalog 183 sản phẩm, ảnh và các giới hạn demo đều qua smoke. Đăng nhập thật chưa được nghiệm thu vì thông tin demo lưu cục bộ đã trả HTTP 401 trước triển khai. [Release AWS](https://github.com/thanhhuydev712/E-Commerce/actions/runs/51971769354) · [Deploy AWS](https://github.com/thanhhuydev712/E-Commerce/actions/runs/51972998850)
 
 ## Điều kiện mở production
+
+Áp dụng [quy trình triển khai production](PRODUCTION_LAUNCH.md) cho cổng khách và cổng nhân viên. API của hai cổng kiểm tra dấu seed mẫu trong database khi khởi động ở production. Điều kiện mở bán bao gồm việc nhập dữ liệu đã duyệt, xác minh SMTP và nghiệm thu chính sách, tồn, giá, giao hàng và đối soát.
 
 | Ưu tiên | Việc còn thiếu | Điều kiện đạt |
 | --- | --- | --- |
 | Chặn mở | GHN chưa nghiệm thu với shop staging | Tạo, đọc, hủy và xử lý timeout bằng tài khoản thực trên staging. Kiểm tra kho lấy, địa bàn, phí, COD, gói tiêu chuẩn và hợp đồng live. |
-| Đã đạt cục bộ | Audit dependency sau khi vá | API và frontend đều báo 0 ở audit đầy đủ và ở cây production. Đã build linux/amd64 và smoke Docker/Nginx với lockfile đã vá. Kiểm tra kết quả GitHub Actions trên SHA phát hành. |
+| Đã đạt | Audit dependency sau khi vá | API và frontend đều báo 0 ở audit đầy đủ và ở cây production. Đã build linux/amd64 và smoke Docker/Nginx với lockfile đã vá trên máy và GitHub Actions. |
 | Chặn mở | Tài khoản Stripe live và webhook HTTPS | Xác minh tài khoản doanh nghiệp đủ điều kiện, VND, phí và nhận tiền. Cấu hình secret của từng endpoint, thử chữ ký, chi trả, tranh chấp và 3DS/decline theo nhóm ca. |
-| Chặn mở | CI của commit phát hành | Đẩy ứng viên khi được phép, chạy workflow CI và đối chiếu đúng SHA. Các job application, docker và infrastructure cần hoàn tất. |
+| Đã đạt cho ứng viên | CI trên SHA `fa943068` | Các job application, docker, infrastructure và required đã qua. Kiểm tra lại CI nếu SHA phát hành khác. [Lượt chạy](https://github.com/thanhhuydev712/E-Commerce/actions/runs/51970794219) |
 | Chặn mở | Hạ tầng bán hàng riêng | Dựng với image theo digest, hai origin, DB sao lưu và quyền riêng cho khách và nhân viên. Nghiệm thu TLS, migration, restore, vòng xoay khóa, SMTP, MFA tại cổng nhân viên và rollback. |
 | Chặn mở | Dữ liệu và quy trình thật | Thay SKU, tồn, phí, địa chỉ, nội dung đổi trả và bảo hành. Kiểm tra chứng từ bán hàng, ca giao COD hoặc trả trước, hoàn hàng và đối soát. |
 | Điều kiện vận hành | Ngoại lệ GHN và xử lý tiền | Cần quy trình với hãng khi vận đơn sai, cần hủy hoặc phản hồi mơ hồ kéo dài. Cần cảnh báo đơn kẹt, Stripe DEAD/UNKNOWN và khoản hoàn chờ đối chiếu. Nhân viên hiện đồng bộ GHN và đối soát COD theo từng đơn. |

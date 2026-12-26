@@ -1,5 +1,6 @@
 "use client";
 import { useCatalog } from "@/src/catalog/catalog-provider";
+import { useShop } from "@/src/providers/shop-provider";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
@@ -31,6 +32,7 @@ const artwork: Record<string, { image: string; tone: string }> = {
 /** Tám lối tắt trên landing; toàn bộ danh mục vẫn có trong menu và catalog. */
 export function CatalogDirectory() {
   const { categories, products } = useCatalog();
+  const { customerAccountsEnabled } = useShop();
   const visible = shortcuts.flatMap((id) => {
     const category = categories.find((item) => item.id === id);
     return category ? [category] : [];
@@ -58,7 +60,9 @@ export function CatalogDirectory() {
       <div className="rf-directory-grid grid grid-cols-4 gap-2 md:grid-cols-8 md:gap-3">
         {visible.map((category) => {
           const image =
-            artwork[category.id]?.image ??
+            (customerAccountsEnabled
+              ? undefined
+              : artwork[category.id]?.image) ??
             products.find(
               (product) => product.category === category.id && product.image,
             )?.image;

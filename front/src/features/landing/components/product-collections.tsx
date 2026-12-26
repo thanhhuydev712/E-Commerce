@@ -1,9 +1,10 @@
 "use client";
-import { CheckoutContent } from "@/src/components/layout/checkout-content";
+import { ShowcaseContent } from "@/src/features/content/showcase-content";
 
 import Link from "next/link";
 import { ArrowUpRight, Keyboard, Laptop, MonitorCog } from "lucide-react";
 import { useCatalog } from "@/src/catalog/catalog-provider";
+import { useShop } from "@/src/providers/shop-provider";
 import { ProductRail } from "./product-rail";
 
 // Nội dung biên tập của ba nhóm; SKU, ảnh, giá và tồn vẫn lấy từ catalog API.
@@ -43,10 +44,12 @@ const collections = [
 /** Fragment giữ ba section là con trực tiếp của landing để dùng reveal chung. */
 export function ProductCollections() {
   const { products } = useCatalog();
+  const { customerAccountsEnabled } = useShop();
   return collections.map((collection, index) => {
     const selected = products
       .filter((product) => product.category === collection.category)
       .slice(0, 8);
+    if (customerAccountsEnabled && !selected.length) return null;
     const href = `/products?category=${collection.category}`;
     const Icon = collection.icon;
     return (
@@ -101,11 +104,11 @@ export function ProductCollections() {
             mục.
           </p>
         )}
-        <p className="mt-4 mb-0 text-xs text-rf-muted">
-          <CheckoutContent cod="Giá và tồn kho được kiểm tra lại khi đặt hàng.">
+        <ShowcaseContent>
+          <p className="mt-4 mb-0 text-xs text-rf-muted">
             Sản phẩm và giá trong bản trải nghiệm là dữ liệu minh họa.
-          </CheckoutContent>
-        </p>
+          </p>
+        </ShowcaseContent>
       </section>
     );
   });

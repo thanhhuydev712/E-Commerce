@@ -269,13 +269,16 @@ function CheckoutForm() {
   const discount = confirmed ? BigInt(confirmed.discount) : BigInt(0);
   const shipping = confirmed
     ? BigInt(confirmed.shipping)
-    : (subtotal >= BigInt(presentation.shipping.freeAbove)
-        ? BigInt(0)
-        : BigInt(presentation.shipping.standard)) +
-      (method === "express"
-        ? BigInt(presentation.shipping.express) -
-          BigInt(presentation.shipping.standard)
-        : BigInt(0));
+    : shop.codCheckoutEnabled
+      ? BigInt(0)
+      : (subtotal >= BigInt(presentation.shipping.freeAbove)
+          ? BigInt(0)
+          : BigInt(presentation.shipping.standard)) +
+        (method === "express"
+          ? BigInt(presentation.shipping.express) -
+            BigInt(presentation.shipping.standard)
+          : BigInt(0));
+  const shippingPending = shop.codCheckoutEnabled && !confirmed;
   const couponMessage =
     quoteError?.fingerprint === fingerprint
       ? quoteError.message
@@ -466,7 +469,7 @@ function CheckoutForm() {
                     maxLength={120}
                     value={district}
                     onChange={(e) => setDistrict(e.target.value)}
-                    placeholder="Quận Demo, Phường Minh Họa"
+                    placeholder="Nhập quận/huyện và phường/xã"
                     autoComplete="off"
                   />
                 </label>
@@ -494,11 +497,11 @@ function CheckoutForm() {
                 <span>
                   <strong>Giao tiêu chuẩn</strong>
                   <small>
-                    {!shop.codCheckoutEnabled &&
-                      "Thời gian dự kiến 3–5 ngày · "}
-                    {subtotal >= BigInt(presentation.shipping.freeAbove)
-                      ? "Miễn phí"
-                      : money(presentation.shipping.standard)}
+                    {shop.codCheckoutEnabled
+                      ? "Phí theo báo giá của cửa hàng"
+                      : subtotal >= BigInt(presentation.shipping.freeAbove)
+                        ? "Thời gian dự kiến 3–5 ngày · Miễn phí"
+                        : `Thời gian dự kiến 3–5 ngày · ${money(presentation.shipping.standard)}`}
                   </small>
                 </span>
               </label>
@@ -512,11 +515,12 @@ function CheckoutForm() {
                 <span>
                   <strong>Giao nhanh</strong>
                   <small>
-                    Phí cộng thêm{" "}
-                    {money(
-                      BigInt(presentation.shipping.express) -
-                        BigInt(presentation.shipping.standard),
-                    )}
+                    {shop.codCheckoutEnabled
+                      ? "Phí theo báo giá của cửa hàng"
+                      : `Phí cộng thêm ${money(
+                          BigInt(presentation.shipping.express) -
+                            BigInt(presentation.shipping.standard),
+                        )}`}
                   </small>
                 </span>
               </label>
@@ -649,7 +653,7 @@ function CheckoutForm() {
                     applyCoupon();
                   }
                 }}
-                placeholder="RIGFORGE5"
+                placeholder="Nhập mã ưu đãi"
               />
               <button
                 type="button"
@@ -673,6 +677,8 @@ function CheckoutForm() {
               discount={String(discount)}
               shipping={String(shipping)}
               total={String(subtotal - discount + shipping)}
+              shippingLabel={shippingPending ? "Chờ báo giá" : undefined}
+              totalLabel={shippingPending ? "Chờ báo giá" : undefined}
             />
             {shop.user ? (
               <button
@@ -700,7 +706,9 @@ function CheckoutForm() {
               <span>
                 {confirmed
                   ? "Đã nhận báo giá từ cửa hàng. "
-                  : "Tổng hiện tại là ước tính. "}
+                  : shop.codCheckoutEnabled
+                    ? "Nhập địa chỉ và phương thức giao hàng để nhận báo giá. "
+                    : "Tổng hiện tại là ước tính. "}
                 Giá, phí vận chuyển và tồn kho sẽ được kiểm tra lại khi tạo đơn.
               </span>
             </div>

@@ -69,18 +69,16 @@ async function ConnectedStore({ children }: { children: React.ReactNode }) {
         customerAccountsEnabled={customerAccountsEnabled}
         passwordRecoveryEnabled={passwordRecoveryEnabled}
       >
-        {readOnlyPreview && !staffPortal && (
+        {readOnlyPreview && !staffPortal && !codCheckoutEnabled && (
           <aside
             className="bg-slate-900 px-4 py-3 text-center text-sm text-white"
             aria-label="Phạm vi trải nghiệm"
           >
-            {codCheckoutEnabled
-              ? "Theo dõi đơn hàng, vận chuyển và hậu mãi trong tài khoản"
-              : customerAccountsEnabled
-                ? "Dữ liệu sản phẩm minh họa · Mở tài khoản, giỏ hàng và lưu PC · Chưa nhận đơn hoặc thanh toán."
-                : interactiveDemo
-                  ? "Demo tương tác · Tài khoản thử, giỏ hàng và lưu PC · Chưa nhận đơn hoặc thanh toán."
-                  : "Bản giới thiệu · Dữ liệu minh họa · Tài khoản, đặt hàng và thanh toán đang tắt."}
+            {customerAccountsEnabled
+              ? "Đặt hàng chưa mở."
+              : interactiveDemo
+                ? "Môi trường thử nghiệm · Tài khoản, giỏ hàng và lưu cấu hình."
+                : "Môi trường thử nghiệm · Catalog chỉ đọc."}
           </aside>
         )}
         {children}

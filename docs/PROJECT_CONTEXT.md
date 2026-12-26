@@ -18,7 +18,7 @@ Người dùng đã duyệt Execute foundation staging sau review 42 tài nguyê
 
 **17/11/2026 — định hướng mới do chủ dự án xác nhận:** chuyển tới sản phẩm kinh doanh production với tên **RIGFORCE STORE**, ngành đồ công nghệ/gear cho người dùng laptop/PC. Phương thức thanh toán, giao vận, chính sách, pháp nhân/liên hệ, domain, ngân sách AWS và phạm vi địa lý chưa chốt. Đây là mục tiêu mới, không phải trạng thái đã production. [Rà soát và tiêu chí mở bán](PRODUCTION_READINESS.md).
 
-Xây dựng hệ thống bán hàng gồm storefront, API nghiệp vụ, dữ liệu và công cụ quản trị. Chủ dự án cần hiểu cách thiết kế và vận hành từng phần để có thể tự phát triển, giải thích quyết định kỹ thuật và trình bày sản phẩm trong phỏng vấn.
+Xây dựng và vận hành RIGFORCE STORE với storefront, API nghiệp vụ, dữ liệu kinh doanh và cổng nhân viên. [Triển khai production](PRODUCTION_LAUNCH.md)
 
 Thành công được đánh giá bằng luồng mua hàng hoạt động đúng, bảo vệ tài khoản và tiền, có bằng chứng kiểm thử, cài đặt được trên máy mới và có tài liệu đủ để bàn giao. Số lượng thư viện không phải thước đo chất lượng.
 

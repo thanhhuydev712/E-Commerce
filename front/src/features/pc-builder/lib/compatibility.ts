@@ -210,12 +210,16 @@ export function checkBuild(build: Build, productById: Lookup): Check[] {
       else if (psu.technical.watts < required)
         add(
           "error",
-          "Nguồn chưa đủ khoảng dự phòng 30% theo ước tính demo.",
+          "Nguồn chưa đủ khoảng dự phòng 30% theo công suất ước tính.",
           powerScope,
           true,
         );
       else
-        add("ok", "Nguồn đủ khoảng dự phòng theo ước tính demo.", powerScope);
+        add(
+          "ok",
+          "Nguồn đủ khoảng dự phòng theo công suất ước tính.",
+          powerScope,
+        );
     }
   }
   checks.push({

@@ -218,7 +218,7 @@ export function CartPage() {
                       id="coupon"
                       value={coupon}
                       onChange={(e) => setCoupon(e.target.value)}
-                      placeholder="RIGFORGE5"
+                      placeholder="Nhập mã ưu đãi"
                     />
                     <button>Áp dụng</button>
                   </div>

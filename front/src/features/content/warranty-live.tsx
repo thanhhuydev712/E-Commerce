@@ -16,7 +16,18 @@ export function WarrantyPage() {
     [units, setUnits] = useState<Unit[] | null>(null),
     [error, setError] = useState("");
   if (shop.customerAccountsEnabled)
-    return <p>Tra cứu bảo hành chưa được mở.</p>;
+    return (
+      <section className="py-10">
+        <h1>Bảo hành sản phẩm</h1>
+        {shop.codCheckoutEnabled ? (
+          <Link href="/account/after-sales">
+            Xem yêu cầu bảo hành và đổi trả
+          </Link>
+        ) : (
+          <Link href="/account/support">Liên hệ hỗ trợ bảo hành</Link>
+        )}
+      </section>
+    );
   if (!shop.ready) return <p role="status">Đang khôi phục tài khoản…</p>;
   if (!shop.user)
     return (

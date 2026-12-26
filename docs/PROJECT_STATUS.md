@@ -4,6 +4,22 @@
 
 - Đã chạy các bước Docker của CI cục bộ trên bản sao working tree bằng Docker Engine Linux. Ba image linux/amd64 build thành công. PostgreSQL mới, migration, seed 183 sản phẩm, smoke qua Nginx, quyền khóa trên Linux và 14 kiểm tra TLS, phân quyền, khôi phục đều đạt. Đã dọn stack thử. [Kết quả kiểm thử](verification/2026-12-26-linux-docker-ci.json)
 - Health check trang chủ trước khi seed ghi lỗi thiếu cấu hình hiển thị. Checklist yêu cầu nạp cấu hình và xác minh nội dung trước khi nhận lưu lượng. GitHub Actions trên SHA ứng viên còn chờ xuất bản nhánh được duyệt. GHN chờ shop staging. [Checklist](SANDBOX_ACCEPTANCE.md)
+## Chuẩn bị bản bán hàng
+
+- Giao diện khách hàng production bỏ nội dung trưng bày mẫu, lấy danh mục, hình ảnh và trang đã xuất bản từ database. Checkout chỉ hiển thị phí giao và tổng tiền sau khi có báo giá. Cổng khách và cổng nhân viên production từ chối database có dấu seed catalog mẫu.
+- Build và lint API/Next thành công, frontend qua kiểm tra định dạng. 82 ca unit và 65 ca tích hợp trên PostgreSQL tạm đều đạt. Chrome với API giả lập xác nhận giao diện khách ẩn nội dung trưng bày và checkout dùng phí đã báo giá. Đã kiểm tra Compose cho khách, nhân viên và staging.
+- AWS hiện chạy bản staging đã ghi bên dưới. Cần dữ liệu SKU, giá, tồn và ảnh thật, chính sách được duyệt, SMTP production và hạ tầng đích để mở bán. [Triển khai production](PRODUCTION_LAUNCH.md)
+
+## AWS staging ở chế độ demo — 26/12/2026
+
+- Nhánh `develop` trên GitHub đã cập nhật tới commit `fa943068988a036398133a4857d31e43c9c4e842` đã qua CI. Release AWS xuất bản image Linux và bundle S3 theo phiên bản. Deploy AWS chuyển đúng bundle lên EC2 staging qua SSM với chính sách schema `none`. [Release AWS](https://github.com/thanhhuydev712/E-Commerce/actions/runs/51971769354) · [Deploy AWS](https://github.com/thanhhuydev712/E-Commerce/actions/runs/51972998850)
+- Smoke HTTPS sau triển khai qua trang chủ, danh sách sản phẩm, trang đăng nhập và API health. API trả về 183 sản phẩm và ảnh media tải được. Các giới hạn demo vẫn chặn đăng ký, báo giá, đặt hàng, webhook Stripe và truy cập API quản trị. Phiên ẩn danh trả HTTP 401. Thông tin đăng nhập demo lưu cục bộ cũng trả HTTP 401 trước triển khai, nên chưa xác minh phiên đăng nhập thật sau triển khai. [Website staging](https://rigforce.duckdns.org)
+- GHN tiếp tục chờ shop staging. Các điều kiện mở bán vẫn theo checklist. [Checklist production](SANDBOX_ACCEPTANCE.md)
+
+## Xác minh Docker Linux và Nginx
+
+- Đã chạy các bước Docker của CI cục bộ trên bản sao working tree bằng Docker Engine Linux. Ba image linux/amd64 build thành công. PostgreSQL mới, migration, seed 183 sản phẩm, smoke qua Nginx, quyền khóa trên Linux và 14 kiểm tra TLS, phân quyền, khôi phục đều đạt. Đã dọn stack thử. [Kết quả kiểm thử](verification/2026-12-26-linux-docker-ci.json)
+- Health check trang chủ trước khi seed ghi lỗi thiếu cấu hình hiển thị. Checklist yêu cầu nạp cấu hình và xác minh nội dung trước khi nhận lưu lượng. Commit `fa943068` trên nhánh kiểm thử đã qua toàn bộ job CI của GitHub Actions, gồm build Linux, smoke Nginx và diễn tập TLS/restore. [Lượt chạy CI](https://github.com/thanhhuydev712/E-Commerce/actions/runs/51970794219). GHN chờ shop staging. [Checklist](SANDBOX_ACCEPTANCE.md)
 
 ## Nghiệm thu sandbox nhà cung cấp
 

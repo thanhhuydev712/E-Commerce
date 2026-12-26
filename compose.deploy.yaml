@@ -1,4 +1,4 @@
-name: rigforce-${DEPLOY_ENVIRONMENT:?Set staging or demo}
+name: rigforce-${DEPLOY_ENVIRONMENT:?Set the deployment environment}
 
 x-logging: &logging
   driver: json-file

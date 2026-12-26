@@ -149,7 +149,7 @@ const tw = {
 
 // Dữ liệu nghiệp vụ từ CatalogProvider/ShopProvider kết nối API.
 export function ProductDetail({ product }: { product: Product }) {
-  const { categories, products } = useCatalog();
+  const { categories, products, informationPages } = useCatalog();
 
   const shop = useShop();
   const router = useRouter();
@@ -179,8 +179,12 @@ export function ProductDetail({ product }: { product: Product }) {
             <a href="#product-information" onClick={() => setTab("specs")}>
               Thông số kỹ thuật
             </a>
-            <Link href="/pages/warranty">Chính sách bảo hành</Link>
-            <Link href="/pages/shipping">Giao hàng & thanh toán</Link>
+            {informationPages.warranty && (
+              <Link href="/pages/warranty">Chính sách bảo hành</Link>
+            )}
+            {informationPages.shipping && (
+              <Link href="/pages/shipping">Giao hàng & thanh toán</Link>
+            )}
           </nav>
         </div>
         <div className={tw.detail_info}>
@@ -205,28 +209,39 @@ export function ProductDetail({ product }: { product: Product }) {
               </CheckoutContent>
             </small>
           </div>
-          <fieldset className={tw.detail_offer}>
-            <legend>
-              <Gift size={22} /> Khuyến mãi chính
-            </legend>
-            <p>
-              Xem các chương trình đang áp dụng tại trang khuyến mãi. Nếu có mã
-              ưu đãi, bạn có thể nhập tại giỏ hàng.
-            </p>
-            <small>Điều kiện và lượt sử dụng được kiểm tra khi đặt hàng.</small>
-          </fieldset>
-          <fieldset className={tw.detail_offer}>
-            <legend>
-              <Gift size={22} /> Xem thêm ưu đãi
-            </legend>
-            <Link href="/promotions">Khuyến mãi linh kiện và thiết bị →</Link>
-            <Link href="/products?category=monitor">
-              Hoàn thiện góc máy với màn hình mới →
-            </Link>
-          </fieldset>
-          <Link className={tw.detail_availability_text_link} href="/showrooms">
-            <Truck size={16} /> Xem thông tin showroom
-          </Link>
+          {!shop.customerAccountsEnabled && (
+            <>
+              <fieldset className={tw.detail_offer}>
+                <legend>
+                  <Gift size={22} /> Khuyến mãi chính
+                </legend>
+                <p>
+                  Xem các chương trình đang áp dụng tại trang khuyến mãi. Nếu có
+                  mã ưu đãi, bạn có thể nhập tại giỏ hàng.
+                </p>
+                <small>
+                  Điều kiện và lượt sử dụng được kiểm tra khi đặt hàng.
+                </small>
+              </fieldset>
+              <fieldset className={tw.detail_offer}>
+                <legend>
+                  <Gift size={22} /> Xem thêm ưu đãi
+                </legend>
+                <Link href="/promotions">
+                  Khuyến mãi linh kiện và thiết bị →
+                </Link>
+                <Link href="/products?category=monitor">
+                  Hoàn thiện góc máy với màn hình mới →
+                </Link>
+              </fieldset>
+              <Link
+                className={tw.detail_availability_text_link}
+                href="/showrooms"
+              >
+                <Truck size={16} /> Xem thông tin showroom
+              </Link>
+            </>
+          )}
           <div className={tw.variant_picker}>
             <strong>Phiên bản</strong>
             <div>

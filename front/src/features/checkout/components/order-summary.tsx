@@ -20,12 +20,14 @@ export function OrderSummary({
   shipping,
   total,
   shippingLabel,
+  totalLabel,
 }: {
   subtotal: string;
   discount: string;
   shipping: string;
   total: string;
   shippingLabel?: string;
+  totalLabel?: string;
 }) {
   return (
     <dl className={tw.summary_list}>
@@ -45,7 +47,7 @@ export function OrderSummary({
       </div>
       <div className="rf-summary-total [&_dd]:text-rf-sale [&_dd]:text-[22px]">
         <dt>Tổng cộng</dt>
-        <dd>{money(total)}</dd>
+        <dd>{totalLabel ?? money(total)}</dd>
       </div>
       <small>
         <CheckoutContent cod="Xác nhận giá và phí giao hàng khi đặt đơn">

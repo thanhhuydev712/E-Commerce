@@ -295,15 +295,11 @@ function BuilderEditor({ savedId }: { savedId?: string }) {
         aria-label="Cách xây dựng cấu hình"
       >
         {[
-          [
-            "01",
-            "Chọn linh kiện",
-            "Tự chọn hoặc bắt đầu với cấu hình đề xuất.",
-          ],
+          ["01", "Chọn linh kiện", "Chọn linh kiện từ danh mục sản phẩm."],
           [
             "02",
-            "Khám phá bộ máy",
-            "Xem ảnh minh họa và đối chiếu linh kiện đã chọn.",
+            "Đối chiếu linh kiện",
+            "Kiểm tra thông số và các cảnh báo tương thích.",
           ],
           [
             "03",
@@ -351,10 +347,13 @@ function BuilderEditor({ savedId }: { savedId?: string }) {
           Không gian của bạn
         </span>
         <div>
-          <button onClick={() => change(starterBuild)}>
-            <Zap size={15} />
-            Dùng cấu hình đề xuất
-          </button>
+          {starterBuild &&
+            Object.values(starterBuild).every((id) => productById(id)) && (
+              <button onClick={() => change(starterBuild)}>
+                <Zap size={15} />
+                Dùng cấu hình đề xuất
+              </button>
+            )}
           <button
             disabled={!history.length}
             onClick={() => {
@@ -433,141 +432,143 @@ function BuilderEditor({ savedId }: { savedId?: string }) {
             );
           })}
         </section>
-        <section
-          className="rf-studio col-span-full row-start-1 w-full min-w-0 overflow-hidden bg-[#0c151b] text-slate-300 max-[768px]:-order-1 print:hidden"
-          aria-label="Không gian lắp ráp PC"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/8 px-5 py-4">
-            <span className="inline-flex items-center gap-2 text-rf-caption font-semibold tracking-widest text-white">
-              <Box size={17} className="text-emerald-300" /> PC STUDIO
-            </span>
-            <span className="rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-rf-caption text-slate-200">
-              Ảnh ghép sản phẩm
-            </span>
-          </div>
-          <p
-            id="pc-studio-photo-status"
-            className="m-0 border-b border-white/8 bg-[#101c24] px-5 py-3 text-rf-caption leading-relaxed text-slate-300"
+        {!shop.customerAccountsEnabled && (
+          <section
+            className="rf-studio col-span-full row-start-1 w-full min-w-0 overflow-hidden bg-[#0c151b] text-slate-300 max-[768px]:-order-1 print:hidden"
+            aria-label="Không gian lắp ráp PC"
           >
-            Ảnh bộ máy dùng bộ ảnh lắp riêng theo sản phẩm và SKU. Bộ ảnh dựng
-            minh họa cho 18 sản phẩm demo chưa được xác minh hình học và tỷ lệ
-            lắp thực tế; ảnh catalog không được dùng thay ảnh lắp.
-          </p>
-          <div className="rf-studio-appearance flex flex-wrap items-center justify-between gap-3 border-b border-white/8 bg-[#101c24] px-4 py-3">
-            <div
-              className="flex flex-wrap gap-1"
-              role="group"
-              aria-label="Góc xem bộ máy"
-            >
-              {(
-                [
-                  ["perspective", "Góc 3/4"],
-                  ["front", "Trực diện"],
-                  ["side", "Góc bên"],
-                ] as const
-              ).map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={cameraView === value}
-                  onClick={() => {
-                    setCameraView(value);
-                    setCamera((version) => version + 1);
-                  }}
-                  className={`min-h-10 rounded-lg px-3 text-rf-caption transition-colors motion-reduce:transition-none ${cameraView === value ? "bg-white/10 text-white" : "text-slate-400 hover:bg-white/5 hover:text-white"}`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            <div
-              className="flex items-center gap-2"
-              role="group"
-              aria-label="Màu ánh sáng"
-            >
-              <span className="mr-1 text-rf-caption text-slate-400">
-                Ánh sáng
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/8 px-5 py-4">
+              <span className="inline-flex items-center gap-2 text-rf-caption font-semibold tracking-widest text-white">
+                <Box size={17} className="text-emerald-300" /> PC STUDIO
               </span>
-              {(
-                [
-                  ["#6ee7b7", "Ngọc lục bảo"],
-                  ["#c4b5fd", "Tím"],
-                  ["#67e8f9", "Xanh băng"],
-                ] as const
-              ).map(([color, label]) => (
-                <button
-                  key={color}
-                  type="button"
-                  aria-label={`Ánh sáng ${label}`}
-                  aria-pressed={accent === color}
-                  onClick={() => setAccent(color)}
-                  className={`grid size-10 place-items-center rounded-full border transition-colors motion-reduce:transition-none ${accent === color ? "border-white/60 bg-white/10" : "border-transparent hover:bg-white/5"}`}
-                >
-                  <span
-                    className="grid size-5 place-items-center rounded-full text-[#10202a]"
-                    style={{ backgroundColor: color }}
-                  >
-                    {accent === color && <Check size={13} />}
-                  </span>
-                </button>
-              ))}
+              <span className="rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-rf-caption text-slate-200">
+                Ảnh ghép sản phẩm
+              </span>
             </div>
-          </div>
-          <div className={`rf-viewport relative ${powered ? "powered" : ""}`}>
-            <PhotoAssembly
-              cameraReset={camera}
-              cameraView={cameraView}
-              onFrontView={() => {
-                setCameraView("front");
-                setCamera((version) => version + 1);
-              }}
-              accent={accent}
-              build={sceneBuild}
-              exploded={exploded}
-              powered={powered}
-              panelOpen={open}
-              reduceMotion={reduce}
-              onChoose={(slot) => {
-                setPicker(slot);
-                setSearch("");
-              }}
-            />
-          </div>
-          <div className="flex flex-wrap items-center justify-center gap-2 border-t border-white/8 bg-[#0e1b22] p-4 [&>button]:inline-flex [&>button]:min-h-11 [&>button]:items-center [&>button]:gap-2 [&>button]:rounded-lg [&>button]:border [&>button]:border-white/10 [&>button]:bg-white/4 [&>button]:px-3 [&>button]:text-rf-caption [&>button]:transition-colors [&>button:hover]:bg-white/10 [&>button[aria-pressed=true]]:bg-emerald-300/20 [&>button[aria-pressed=true]:hover]:bg-emerald-300/25 [&>button[aria-pressed=true]]:border-emerald-300/30 [&>button[aria-pressed=true]]:text-emerald-200">
-            <button
-              aria-pressed={exploded}
-              onClick={() => setExploded(!exploded)}
+            <p
+              id="pc-studio-photo-status"
+              className="m-0 border-b border-white/8 bg-[#101c24] px-5 py-3 text-rf-caption leading-relaxed text-slate-300"
             >
-              <Layers3 size={16} />
-              {exploded ? "Thu gọn" : "Tách linh kiện"}
-            </button>
-            <button aria-pressed={open} onClick={() => setOpen(!open)}>
-              <Expand size={16} />
-              {open ? "Hiện rõ case" : "Làm mờ case"}
-            </button>
-            <button onClick={() => setCamera((c) => c + 1)}>
-              <RotateCcw size={16} />
-              Góc nhìn
-            </button>
-            <button
-              className={powered ? "on" : ""}
-              disabled={!selected}
-              aria-pressed={powered}
-              onClick={() => setPowered(!powered)}
-            >
-              <Power size={17} />
-              {powered ? "Tắt nền sáng" : "Bật nền sáng"}
-            </button>
-          </div>
-          <label className="rf-motion-toggle flex items-center justify-center gap-2 bg-[#0e1b22] px-4 pb-4 text-rf-caption text-slate-400">
-            <input
-              type="checkbox"
-              checked={reduce}
-              onChange={(e) => setReduce(e.target.checked)}
-            />
-            Giảm chuyển động
-          </label>
-        </section>
+              Ảnh bộ máy dùng bộ ảnh lắp riêng theo sản phẩm và SKU. Bộ ảnh dựng
+              minh họa cho 18 sản phẩm demo chưa được xác minh hình học và tỷ lệ
+              lắp thực tế; ảnh catalog không được dùng thay ảnh lắp.
+            </p>
+            <div className="rf-studio-appearance flex flex-wrap items-center justify-between gap-3 border-b border-white/8 bg-[#101c24] px-4 py-3">
+              <div
+                className="flex flex-wrap gap-1"
+                role="group"
+                aria-label="Góc xem bộ máy"
+              >
+                {(
+                  [
+                    ["perspective", "Góc 3/4"],
+                    ["front", "Trực diện"],
+                    ["side", "Góc bên"],
+                  ] as const
+                ).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={cameraView === value}
+                    onClick={() => {
+                      setCameraView(value);
+                      setCamera((version) => version + 1);
+                    }}
+                    className={`min-h-10 rounded-lg px-3 text-rf-caption transition-colors motion-reduce:transition-none ${cameraView === value ? "bg-white/10 text-white" : "text-slate-400 hover:bg-white/5 hover:text-white"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div
+                className="flex items-center gap-2"
+                role="group"
+                aria-label="Màu ánh sáng"
+              >
+                <span className="mr-1 text-rf-caption text-slate-400">
+                  Ánh sáng
+                </span>
+                {(
+                  [
+                    ["#6ee7b7", "Ngọc lục bảo"],
+                    ["#c4b5fd", "Tím"],
+                    ["#67e8f9", "Xanh băng"],
+                  ] as const
+                ).map(([color, label]) => (
+                  <button
+                    key={color}
+                    type="button"
+                    aria-label={`Ánh sáng ${label}`}
+                    aria-pressed={accent === color}
+                    onClick={() => setAccent(color)}
+                    className={`grid size-10 place-items-center rounded-full border transition-colors motion-reduce:transition-none ${accent === color ? "border-white/60 bg-white/10" : "border-transparent hover:bg-white/5"}`}
+                  >
+                    <span
+                      className="grid size-5 place-items-center rounded-full text-[#10202a]"
+                      style={{ backgroundColor: color }}
+                    >
+                      {accent === color && <Check size={13} />}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className={`rf-viewport relative ${powered ? "powered" : ""}`}>
+              <PhotoAssembly
+                cameraReset={camera}
+                cameraView={cameraView}
+                onFrontView={() => {
+                  setCameraView("front");
+                  setCamera((version) => version + 1);
+                }}
+                accent={accent}
+                build={sceneBuild}
+                exploded={exploded}
+                powered={powered}
+                panelOpen={open}
+                reduceMotion={reduce}
+                onChoose={(slot) => {
+                  setPicker(slot);
+                  setSearch("");
+                }}
+              />
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2 border-t border-white/8 bg-[#0e1b22] p-4 [&>button]:inline-flex [&>button]:min-h-11 [&>button]:items-center [&>button]:gap-2 [&>button]:rounded-lg [&>button]:border [&>button]:border-white/10 [&>button]:bg-white/4 [&>button]:px-3 [&>button]:text-rf-caption [&>button]:transition-colors [&>button:hover]:bg-white/10 [&>button[aria-pressed=true]]:bg-emerald-300/20 [&>button[aria-pressed=true]:hover]:bg-emerald-300/25 [&>button[aria-pressed=true]]:border-emerald-300/30 [&>button[aria-pressed=true]]:text-emerald-200">
+              <button
+                aria-pressed={exploded}
+                onClick={() => setExploded(!exploded)}
+              >
+                <Layers3 size={16} />
+                {exploded ? "Thu gọn" : "Tách linh kiện"}
+              </button>
+              <button aria-pressed={open} onClick={() => setOpen(!open)}>
+                <Expand size={16} />
+                {open ? "Hiện rõ case" : "Làm mờ case"}
+              </button>
+              <button onClick={() => setCamera((c) => c + 1)}>
+                <RotateCcw size={16} />
+                Góc nhìn
+              </button>
+              <button
+                className={powered ? "on" : ""}
+                disabled={!selected}
+                aria-pressed={powered}
+                onClick={() => setPowered(!powered)}
+              >
+                <Power size={17} />
+                {powered ? "Tắt nền sáng" : "Bật nền sáng"}
+              </button>
+            </div>
+            <label className="rf-motion-toggle flex items-center justify-center gap-2 bg-[#0e1b22] px-4 pb-4 text-rf-caption text-slate-400">
+              <input
+                type="checkbox"
+                checked={reduce}
+                onChange={(e) => setReduce(e.target.checked)}
+              />
+              Giảm chuyển động
+            </label>
+          </section>
+        )}
         <aside className={tw.build_summary}>
           <h2>Cấu hình của bạn</h2>
           <label className={tw.budget_label}>

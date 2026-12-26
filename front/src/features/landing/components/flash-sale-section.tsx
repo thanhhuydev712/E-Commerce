@@ -1,12 +1,15 @@
 ﻿"use client";
 import { useCatalog } from "@/src/catalog/catalog-provider";
+import { useShop } from "@/src/providers/shop-provider";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { ProductRail } from "./product-rail";
 
 export function FlashSaleSection() {
   const { featuredDeals } = useCatalog().presentation;
+  const { customerAccountsEnabled } = useShop();
   const products = featuredDeals.slice(0, 6);
+  if (customerAccountsEnabled && !products.length) return null;
   return (
     <section
       className="rf-reference-flash rounded-3xl bg-[linear-gradient(145deg,#ece5ff,#f9efff_55%,#e3faff)] p-4 md:p-7"

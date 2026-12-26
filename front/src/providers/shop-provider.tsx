@@ -349,7 +349,7 @@ function createStore(
         return;
       }
       if (limitedAccount) {
-        notify("Yêu thích chưa được mở trong đợt demo này.");
+        notify("Tính năng yêu thích chưa được mở.");
         return;
       }
       if (!(await signedIn())) return;
@@ -367,7 +367,7 @@ function createStore(
     },
     placeOrder: (data: CheckoutData) => {
       if (limitedAccount && !codCheckoutEnabled) {
-        notify("Bản demo chưa mở đặt đơn hoặc thanh toán.");
+        notify("Cửa hàng chưa mở đặt đơn hoặc thanh toán.");
         return Promise.resolve(null);
       }
       if (placing) return placing;

@@ -13,7 +13,7 @@ export function ProductGallery({ product }: { product: Product }) {
     <>
       <div className="rf-detail-gallery flex w-full flex-col items-center gap-4 rounded-2xl border border-rf-border bg-white p-5">
         <span className="self-start rounded-full bg-rf-accent-soft px-3 py-1.5 text-xs font-semibold text-rf-accent">
-          Ảnh catalog minh họa
+          Ảnh sản phẩm
         </span>
         <PhotoTilt>
           <div className="w-full [&>.rf-product-photo]:h-80 max-md:[&>.rf-product-photo]:h-64">
@@ -26,8 +26,7 @@ export function ProductGallery({ product }: { product: Product }) {
         </p>
         {product.variants.length > 1 && (
           <p className="m-0 text-center text-xs leading-relaxed text-rf-muted">
-            Ảnh catalog hiện dùng chung cho các biến thể; cần đối chiếu ngoại
-            hình thực tế.
+            Các biến thể dùng chung bộ ảnh sản phẩm.
           </p>
         )}
         <button
@@ -43,7 +42,7 @@ export function ProductGallery({ product }: { product: Product }) {
         </p>
       </div>
       {zoom && (
-        <Dialog title="Ảnh minh họa sản phẩm" onClose={() => setZoom(false)}>
+        <Dialog title="Ảnh sản phẩm" onClose={() => setZoom(false)}>
           <div className="rf-product-lightbox [&_.rf-product-photo]:h-[min(55vh,_500px)] [&_.rf-product-photo]:w-full">
             <ProductImage product={product} />
           </div>
