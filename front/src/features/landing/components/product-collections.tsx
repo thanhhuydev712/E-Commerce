@@ -1,4 +1,5 @@
 "use client";
+import { CheckoutContent } from "@/src/components/layout/checkout-content";
 
 import Link from "next/link";
 import { ArrowUpRight, Keyboard, Laptop, MonitorCog } from "lucide-react";
@@ -101,7 +102,9 @@ export function ProductCollections() {
           </p>
         )}
         <p className="mt-4 mb-0 text-xs text-rf-muted">
-          Sản phẩm và giá trong bản trải nghiệm là dữ liệu minh họa.
+          <CheckoutContent cod="Giá và tồn kho được kiểm tra lại khi đặt hàng.">
+            Sản phẩm và giá trong bản trải nghiệm là dữ liệu minh họa.
+          </CheckoutContent>
         </p>
       </section>
     );

@@ -515,6 +515,8 @@ export class StripePaymentService implements OnModuleInit, OnModuleDestroy {
     if (['CANCELLED', 'EXPIRED'].includes(order.status))
       return this.orders.detail(userId, orderId);
     const attempt = order.payment?.paymentAttempts[0];
+    if (attempt?.method === 'COD')
+      throw new ConflictException('Order has already been delivered');
     if (!attempt || attempt.status === 'FAILED')
       return this.orders.cancel(userId, orderId);
     if (attempt.status === 'SUCCEEDED' || order.payment!.capturedAmount > 0n)

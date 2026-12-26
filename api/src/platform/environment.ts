@@ -4,6 +4,9 @@ export function validateEnvironment(input: Record<string, unknown>) {
   for (const name of [
     'PREVIEW_READ_ONLY',
     'INTERACTIVE_DEMO',
+    'CUSTOMER_ACCOUNTS_ENABLED',
+    'COD_CHECKOUT_ENABLED',
+    'STAFF_PORTAL',
     'PASSWORD_RECOVERY_ENABLED',
     'DATABASE_TLS_REQUIRED',
   ]) {
@@ -14,7 +17,38 @@ export function validateEnvironment(input: Record<string, unknown>) {
   }
   if (result.INTERACTIVE_DEMO && !result.PREVIEW_READ_ONLY)
     throw new Error('INTERACTIVE_DEMO requires PREVIEW_READ_ONLY');
-  if (result.PASSWORD_RECOVERY_ENABLED && !result.INTERACTIVE_DEMO)
+  if (
+    result.STAFF_PORTAL &&
+    (!result.PREVIEW_READ_ONLY ||
+      result.INTERACTIVE_DEMO ||
+      result.CUSTOMER_ACCOUNTS_ENABLED ||
+      result.PASSWORD_RECOVERY_ENABLED ||
+      (result.NODE_ENV !== 'test' &&
+        (result.NODE_ENV !== 'production' || !result.DATABASE_TLS_REQUIRED)))
+  )
+    throw new Error(
+      'Staff portal requires isolated configuration, preview boundary and production database TLS',
+    );
+  const customers = result.CUSTOMER_ACCOUNTS_ENABLED;
+  if (result.COD_CHECKOUT_ENABLED && !customers)
+    throw new Error('COD checkout requires customer accounts');
+  if (
+    customers &&
+    (!result.PREVIEW_READ_ONLY ||
+      result.INTERACTIVE_DEMO ||
+      !result.PASSWORD_RECOVERY_ENABLED ||
+      input.PASSWORD_RECOVERY_ALLOWED_EMAILS ||
+      (result.NODE_ENV !== 'production' && result.NODE_ENV !== 'test') ||
+      (result.NODE_ENV === 'production' && !result.DATABASE_TLS_REQUIRED))
+  )
+    throw new Error(
+      'Customer accounts require separate production or test configuration, preview boundary, recovery and production database TLS',
+    );
+  if (
+    result.PASSWORD_RECOVERY_ENABLED &&
+    !result.INTERACTIVE_DEMO &&
+    !customers
+  )
     throw new Error('PASSWORD_RECOVERY_ENABLED requires INTERACTIVE_DEMO');
   // Chỉ hỗ trợ trực tiếp hoặc đúng một reverse proxy đã biết; không trust tùy ý.
   const proxyHops = Number(input.TRUST_PROXY_HOPS ?? 0);
@@ -130,7 +164,13 @@ export function validateEnvironment(input: Record<string, unknown>) {
     !result.PASSWORD_RECOVERY_ENABLED
   )
     throw new Error('SMTP must be disabled in read-only preview');
-  if (result.PASSWORD_RECOVERY_ENABLED) {
+  if (
+    customers &&
+    delivery !== 'smtp' &&
+    !(result.NODE_ENV === 'test' && delivery === 'memory')
+  )
+    throw new Error('Customer accounts require SMTP');
+  if (result.PASSWORD_RECOVERY_ENABLED && !customers) {
     if (delivery !== 'smtp') throw new Error('Password recovery requires SMTP');
     const emails =
       typeof input.PASSWORD_RECOVERY_ALLOWED_EMAILS === 'string'
@@ -180,5 +220,9 @@ export function validateEnvironment(input: Record<string, unknown>) {
       throw new Error('SMTP_SECURE must be true or false');
     result.SMTP_SECURE = secure === true || secure === 'true';
   }
+  if (result.NODE_ENV === 'production' && !result.PREVIEW_READ_ONLY)
+    throw new Error(
+      'Production requires PREVIEW_READ_ONLY until commerce is enabled',
+    );
   return result;
 }

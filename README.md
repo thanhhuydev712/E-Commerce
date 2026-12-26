@@ -1,5 +1,11 @@
 # E-Commerce Fullstack
 
+**26/12/2026** · [Giai đoạn 3, đơn hàng, kho, vận chuyển và COD](docs/COD_OPERATIONS.md) đã kiểm thử cục bộ. Chỉ nhận COD khi bật riêng trên bản tài khoản. Chưa mở bán trên AWS.
+
+**26/12/2026** · [Giai đoạn 2, cổng quản trị](docs/STAFF_PORTAL.md) đã kiểm thử cục bộ. Xem [các chức năng còn thiếu trước khi mở bán](docs/STORE_GAPS_PHASE_2.md).
+
+**26/12/2026** · [Giai đoạn 1, tài khoản khách hàng](docs/CUSTOMER_ACCOUNTS.md) đã kiểm thử cục bộ với cấu hình riêng. Chưa mở đăng ký trên AWS, chưa nhận đơn hoặc thanh toán.
+
 **20/11/2026:** đã mở [quên mật khẩu cho tài khoản thử trên AWS](docs/PASSWORD_RECOVERY_AWS.md). SES đã chấp nhận thư trong smoke; người dùng chưa xác nhận inbox/đổi mật khẩu qua liên kết. Trạng thái và giới hạn tại [PROJECT_STATUS](docs/PROJECT_STATUS.md).
 
 **17/11/2026:** chủ dự án xác nhận định hướng sản phẩm kinh doanh **RIGFORCE STORE** (công nghệ/gear cho người dùng laptop/PC). Chưa nghiệm thu production; xem [danh sách thiếu, thông tin cần bổ sung và điều kiện mở bán](docs/PRODUCTION_READINESS.md). Giữ tên SKU/coupon và dữ liệu lịch sử đến khi có kế hoạch thay dữ liệu thật, không đổi chuỗi đại trà hoặc xóa nhãn demo để giả trạng thái đã vận hành.

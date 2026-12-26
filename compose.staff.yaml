@@ -1,0 +1,28 @@
+# Staff runs alongside the accounts stack on a separate origin, never on demo.
+name: rigforce-staff
+x-staff: &staff
+  STAFF_PORTAL: "true"
+  CUSTOMER_ACCOUNTS_ENABLED: "false"
+  PREVIEW_READ_ONLY: "true"
+  INTERACTIVE_DEMO: "false"
+  PASSWORD_RECOVERY_ENABLED: "false"
+services:
+  migrate: !reset null
+  api:
+    env_file: !override
+      - path: ${SHARED_DIR:?Use staff directory}/staff-runtime.env
+        format: raw
+    environment:
+      <<: *staff
+      CHALLENGE_DELIVERY: disabled
+  front:
+    environment:
+      <<: *staff
+  nginx:
+    ports: !override
+      - ${STAFF_BIND_ADDRESS:-127.0.0.1}:${STAFF_HTTP_PORT:-8081}:80
+      - ${STAFF_BIND_ADDRESS:-127.0.0.1}:${STAFF_HTTPS_PORT:-8443}:443
+volumes:
+  media_data:
+    external: true
+    name: ${STAFF_MEDIA_VOLUME:?Use the production accounts media volume}

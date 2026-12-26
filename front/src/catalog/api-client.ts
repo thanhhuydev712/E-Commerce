@@ -91,16 +91,21 @@ export async function api<T>(
   options: { method?: string; body?: unknown; key?: string } = {},
   retry = true,
 ): Promise<T> {
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-  };
+  const multipart = options.body instanceof FormData ? options.body : null;
+  const headers: Record<string, string> = multipart
+    ? {}
+    : {
+        "Content-Type": "application/json",
+      };
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
   if (options.key) headers["Idempotency-Key"] = options.key;
   const response = await request(`/api/v1${path}`, {
     method: options.method ?? "GET",
     credentials: "include",
     headers,
-    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    body:
+      multipart ??
+      (options.body === undefined ? undefined : JSON.stringify(options.body)),
     cache: "no-store",
   });
   if (response.status === 401 && !path.startsWith("/auth/")) {
@@ -108,4 +113,19 @@ export async function api<T>(
     window.dispatchEvent(new Event(SESSION_EXPIRED));
   }
   return readResponse<T>(response);
+}
+
+export async function adminImage(id: string, retry = true): Promise<Blob> {
+  const response = await request(
+    "/api/v1/admin/media/" + encodeURIComponent(id) + "/content",
+    {
+      credentials: "include",
+      cache: "no-store",
+      headers: accessToken ? { Authorization: "Bearer " + accessToken } : {},
+    },
+  );
+  if (response.status === 401 && retry && (await refreshSession()))
+    return adminImage(id, false);
+  if (!response.ok) throw new Error("Không tải được ảnh xem trước.");
+  return response.blob();
 }

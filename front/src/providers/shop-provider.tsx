@@ -22,8 +22,17 @@ export type Order = {
   id: string;
   number: string;
   createdAt: string;
-  status: "processing" | "cancelled";
+  status: "processing" | "cancelled" | "completed";
   backendStatus: string;
+  express: boolean;
+  shipment: {
+    status: string;
+    carrierCode: string | null;
+    trackingNumber: string | null;
+    shippedAt: string | null;
+    deliveredAt: string | null;
+    shipmentEvents: { status: string; occurredAt: string }[];
+  } | null;
   payment: "paid" | "pending" | "failed";
   paymentMethod: "COD" | "STRIPE";
   paymentStatus: string;
@@ -66,14 +75,7 @@ type Snapshot = {
   compare: string[];
   builds: { id: string; name: string; build: Build }[];
 };
-type CheckoutData = {
-  customer: string;
-  address: string;
-  phone: string;
-  payment: "COD" | "STRIPE";
-  couponCode?: string;
-  express: boolean;
-};
+type CheckoutData = { quoteId: string; payment: "COD" | "STRIPE" };
 const userView = (user: Account): User => ({
   ...user,
   name: [user.firstName, user.lastName].filter(Boolean).join(" ") || user.email,
@@ -84,7 +86,11 @@ function createStore(
   readOnlyPreview = false,
   interactiveDemo = false,
   passwordRecoveryEnabled = false,
+  customerAccountsEnabled = false,
+  codCheckoutEnabled = false,
+  staffPortal = false,
 ) {
+  const limitedAccount = interactiveDemo || customerAccountsEnabled;
   let currentCatalog = initialCatalog;
   const catalog = () => currentCatalog;
   const server: Snapshot = {
@@ -147,7 +153,10 @@ function createStore(
         /* Preference hỏng không thay thế dữ liệu nghiệp vụ từ server. */
       }
       try {
-        if ((!readOnlyPreview || interactiveDemo) && (await refreshSession()))
+        if (
+          (!readOnlyPreview || limitedAccount || staffPortal) &&
+          (await refreshSession())
+        )
           await loadPrivate();
       } catch (cause) {
         error(cause);
@@ -158,7 +167,7 @@ function createStore(
     return initialization;
   };
   const signedIn = async () => {
-    if (readOnlyPreview && !interactiveDemo) {
+    if (readOnlyPreview && !limitedAccount) {
       notify("Bản giới thiệu chỉ đọc; tài khoản và đặt hàng đang tắt.");
       return false;
     }
@@ -173,13 +182,18 @@ function createStore(
   };
   async function loadPrivate() {
     const version = sessionVersion;
+    if (staffPortal) {
+      const user = await api<Account>("/me");
+      if (version === sessionVersion) emit({ user: userView(user) });
+      return;
+    }
     const [user, cart, orders, wishlist, builds] = await Promise.all([
       api<Account>("/me"),
       api<{ lines: CartLine[] }>("/me/cart"),
-      interactiveDemo
+      limitedAccount && !codCheckoutEnabled
         ? Promise.resolve<Order[]>([])
         : api<Order[]>("/me/orders"),
-      interactiveDemo
+      limitedAccount
         ? Promise.resolve<string[]>([])
         : api<string[]>("/me/wishlist"),
       api<Snapshot["builds"]>("/me/builds"),
@@ -218,6 +232,9 @@ function createStore(
     readOnlyPreview,
     interactiveDemo,
     passwordRecoveryEnabled,
+    customerAccountsEnabled,
+    codCheckoutEnabled,
+    staffPortal,
     setCatalog: (value: ReturnType<typeof useCatalog>) => {
       currentCatalog = value;
     },
@@ -244,6 +261,17 @@ function createStore(
     }) => {
       if (interactiveDemo && data.register)
         throw new Error("Bản demo dùng tài khoản thử được cấp riêng.");
+      if (customerAccountsEnabled && data.register) {
+        await api<{ message: string }>("/auth/register", {
+          method: "POST",
+          body: {
+            firstName: data.name,
+            email: data.email,
+            password: data.password,
+          },
+        });
+        return;
+      }
       const result = await api<{ accessToken: string; user: Account }>(
         data.register ? "/auth/register" : "/auth/login",
         {
@@ -314,7 +342,7 @@ function createStore(
         } catch {}
         return;
       }
-      if (interactiveDemo) {
+      if (limitedAccount) {
         notify("Yêu thích chưa được mở trong đợt demo này.");
         return;
       }
@@ -332,7 +360,7 @@ function createStore(
       }
     },
     placeOrder: (data: CheckoutData) => {
-      if (interactiveDemo) {
+      if (limitedAccount && (!codCheckoutEnabled || data.payment !== "COD")) {
         notify("Bản demo chưa mở đặt đơn hoặc thanh toán.");
         return Promise.resolve(null);
       }
@@ -344,20 +372,9 @@ function createStore(
         const fingerprint = JSON.stringify([state.user?.id, state.cart, data]);
         try {
           if (!pending || pending.fingerprint !== fingerprint) {
-            const quote = await api<{ id: string }>("/me/checkout/quote", {
-              method: "POST",
-              body: {
-                customer: data.customer,
-                address: data.address,
-                phone: data.phone,
-                express: data.express,
-                couponCode: data.couponCode || undefined,
-              },
-            });
-            if (version !== sessionVersion) return null;
             pending = {
               fingerprint,
-              quoteId: quote.id,
+              quoteId: data.quoteId,
               key: crypto.randomUUID(),
             };
           }
@@ -394,7 +411,7 @@ function createStore(
       return placing;
     },
     cancelOrder: async (id: string) => {
-      if (interactiveDemo) return;
+      if (limitedAccount && !codCheckoutEnabled) return;
       try {
         const order = await api<Order>(`/me/orders/${id}/cancel`, {
           method: "POST",
@@ -454,11 +471,17 @@ export function ShopProvider({
   readOnlyPreview = false,
   interactiveDemo = false,
   passwordRecoveryEnabled = false,
+  customerAccountsEnabled = false,
+  codCheckoutEnabled = false,
+  staffPortal = false,
 }: {
   children: ReactNode;
   readOnlyPreview?: boolean;
   interactiveDemo?: boolean;
   passwordRecoveryEnabled?: boolean;
+  customerAccountsEnabled?: boolean;
+  codCheckoutEnabled?: boolean;
+  staffPortal?: boolean;
 }) {
   const catalog = useCatalog(),
     router = useRouter();
@@ -469,6 +492,9 @@ export function ShopProvider({
       readOnlyPreview,
       interactiveDemo,
       passwordRecoveryEnabled,
+      customerAccountsEnabled,
+      codCheckoutEnabled,
+      staffPortal,
     ),
   );
   useEffect(() => {

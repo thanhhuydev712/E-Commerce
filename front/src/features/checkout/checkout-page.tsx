@@ -119,11 +119,16 @@ const tw = {
 
 /** Chờ khôi phục phiên để dùng giỏ và thông tin tài khoản từ server. */
 export function CheckoutPage() {
-  const { interactiveDemo } = useShop();
-  if (interactiveDemo)
+  const { interactiveDemo, customerAccountsEnabled, codCheckoutEnabled } =
+    useShop();
+  if (interactiveDemo || (customerAccountsEnabled && !codCheckoutEnabled))
     return (
       <section className="rf-panel p-8">
-        <h1>Demo giỏ hàng và cấu hình PC</h1>
+        <h1>
+          {customerAccountsEnabled
+            ? "Chưa nhận đơn hàng"
+            : "Demo giỏ hàng và cấu hình PC"}
+        </h1>
         <p>
           Đặt đơn và thanh toán chưa được mở. Giỏ hàng của bạn vẫn được giữ lại.
         </p>
@@ -150,15 +155,38 @@ function CheckoutForm() {
   const router = useRouter();
   const query = useSearchParams();
   const [customer, setCustomer] = useState(shop.user?.name ?? "");
-  const [phone, setPhone] = useState("");
+  const [phone, setPhone] = useState(shop.user?.phone ?? "");
   const [address, setAddress] = useState("");
   const [district, setDistrict] = useState("");
-  const [city, setCity] = useState("TP. Hồ Chí Minh");
+  const [city, setCity] = useState(
+    shop.codCheckoutEnabled ? "" : "TP. Hồ Chí Minh",
+  );
+  const { notify } = shop;
+  const [addresses, setAddresses] = useState<
+    { id: string; recipientName: string; phone: string; line1: string }[]
+  >([]);
+  useEffect(() => {
+    if (!shop.codCheckoutEnabled || !shop.user) return;
+    let active = true;
+    api<typeof addresses>("/me/addresses")
+      .then((rows) => {
+        if (active) setAddresses(rows);
+      })
+      .catch(() => {
+        if (active)
+          notify("Không tải được sổ địa chỉ. Bạn có thể nhập trực tiếp.");
+      });
+    return () => {
+      active = false;
+    };
+  }, [shop.codCheckoutEnabled, shop.user, notify]);
+  const [revision, refreshQuote] = useState(0);
   const [method, setMethod] = useState("standard");
   const [payment, setPayment] = useState<"COD" | "STRIPE">("COD");
   const [coupon, setCoupon] = useState(query.get("coupon") ?? "");
   const [appliedCoupon, setAppliedCoupon] = useState(query.get("coupon") ?? "");
   const [quoted, setQuoted] = useState<{
+    id: string;
     fingerprint: string;
     subtotal: string;
     discount: string;
@@ -184,10 +212,17 @@ function CheckoutForm() {
     }),
     [customer, phone, address, district, city, method, appliedCoupon],
   );
-  const fingerprint = JSON.stringify([input, shop.cart]);
+  const fingerprint = JSON.stringify([
+    input,
+    shop.cart,
+    shop.user?.id,
+    revision,
+    shop.cartPending,
+  ]);
   useEffect(() => {
     if (
       !shop.user ||
+      shop.cartPending > 0 ||
       input.customer.length < 2 ||
       !/^0[0-9]{9}$/.test(phone) ||
       address.trim().length < 5
@@ -196,6 +231,7 @@ function CheckoutForm() {
     let active = true;
     const timer = setTimeout(() => {
       api<{
+        id: string;
         subtotal: string;
         discount: string;
         shipping: string;
@@ -223,7 +259,7 @@ function CheckoutForm() {
       active = false;
       clearTimeout(timer);
     };
-  }, [fingerprint, input, shop.user, phone, address]);
+  }, [fingerprint, input, shop.user, phone, address, shop.cartPending]);
   const confirmed = quoted?.fingerprint === fingerprint ? quoted : null;
   const subtotal = confirmed ? BigInt(confirmed.subtotal) : totalOf(shop.cart);
   const discount = confirmed ? BigInt(confirmed.discount) : BigInt(0);
@@ -288,19 +324,22 @@ function CheckoutForm() {
             router.push(login);
             return;
           }
-          if (submitting.current || shop.cartPending) return;
+          if (
+            submitting.current ||
+            shop.cartPending ||
+            !confirmed?.id ||
+            !confirmed.methods.includes(payment)
+          )
+            return;
           submitting.current = true;
           setPlacing(true);
           try {
             const id = await shop.placeOrder({
-              phone,
-              customer: customer.trim(),
-              address: input.address,
+              quoteId: confirmed.id,
               payment,
-              couponCode: appliedCoupon,
-              express: method === "express",
             });
             if (id) router.push("/checkout/result/" + id);
+            else refreshQuote((n) => n + 1);
           } finally {
             submitting.current = false;
             setPlacing(false);
@@ -323,15 +362,43 @@ function CheckoutForm() {
           </div>
           <section className={tw.panel_form}>
             <h2>Thông tin giao hàng</h2>
+            {addresses.length > 0 && (
+              <label>
+                Dùng địa chỉ đã lưu
+                <select
+                  value=""
+                  onChange={(e) => {
+                    const selected = addresses.find(
+                      (a) => a.id === e.target.value,
+                    );
+                    if (!selected) return;
+                    setCustomer(selected.recipientName);
+                    setPhone(
+                      selected.phone
+                        .replace(/^\+84/, "0")
+                        .replace(/[ ()-]/g, ""),
+                    );
+                    setAddress(selected.line1);
+                  }}
+                >
+                  <option value="">Chọn để điền thông tin</option>
+                  {addresses.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.recipientName} · {a.line1}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <label>
               Họ và tên
               <input
                 required
                 minLength={2}
-                maxLength={60}
+                maxLength={200}
                 value={customer}
                 onChange={(e) => setCustomer(e.target.value)}
-                placeholder="Nguyễn Văn Demo"
+                placeholder="Họ tên người nhận"
                 autoComplete="name"
               />
             </label>
@@ -369,34 +436,42 @@ function CheckoutForm() {
               <input
                 required
                 minLength={5}
-                maxLength={160}
+                maxLength={shop.codCheckoutEnabled ? 300 : 160}
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
-                placeholder="123 Đường Demo"
+                placeholder="Số nhà, đường, phường/xã, tỉnh/thành phố"
                 autoComplete="street-address"
               />
             </label>
-            <label>
-              Tỉnh / Thành phố
-              <select value={city} onChange={(e) => setCity(e.target.value)}>
-                <option>TP. Hồ Chí Minh</option>
-                <option>Hà Nội</option>
-                <option>Đà Nẵng</option>
-              </select>
-            </label>
-            <label>
-              Quận/Huyện, Phường/Xã (không bắt buộc)
-              <input
-                maxLength={120}
-                value={district}
-                onChange={(e) => setDistrict(e.target.value)}
-                placeholder="Quận Demo, Phường Minh Họa"
-                autoComplete="off"
-              />
-            </label>
+            {!shop.codCheckoutEnabled && (
+              <>
+                <label>
+                  Tỉnh / Thành phố
+                  <select
+                    value={city}
+                    onChange={(e) => setCity(e.target.value)}
+                  >
+                    <option>TP. Hồ Chí Minh</option>
+                    <option>Hà Nội</option>
+                    <option>Đà Nẵng</option>
+                  </select>
+                </label>
+                <label>
+                  Quận/Huyện, Phường/Xã (không bắt buộc)
+                  <input
+                    maxLength={120}
+                    value={district}
+                    onChange={(e) => setDistrict(e.target.value)}
+                    placeholder="Quận Demo, Phường Minh Họa"
+                    autoComplete="off"
+                  />
+                </label>
+              </>
+            )}
             <p className="rf-form-hint text-rf-small text-rf-muted">
-              Môi trường development: chỉ dùng thông tin giả. Thông tin giao
-              hàng được gửi đến server và lưu cùng đơn hàng.
+              {shop.codCheckoutEnabled
+                ? "Ghi đầy đủ số nhà, đường, phường/xã và tỉnh/thành phố. Kiểm tra số điện thoại trước khi đặt hàng."
+                : "Môi trường thử nghiệm. Chỉ dùng thông tin giả."}
             </p>
           </section>
           <section className={tw.panel}>
@@ -415,7 +490,8 @@ function CheckoutForm() {
                 <span>
                   <strong>Giao tiêu chuẩn</strong>
                   <small>
-                    Thời gian dự kiến 3–5 ngày ·{" "}
+                    {!shop.codCheckoutEnabled &&
+                      "Thời gian dự kiến 3–5 ngày · "}
                     {subtotal >= BigInt(presentation.shipping.freeAbove)
                       ? "Miễn phí"
                       : money(presentation.shipping.standard)}
@@ -481,8 +557,9 @@ function CheckoutForm() {
               ))}
             </fieldset>
             <p className="rf-form-hint text-rf-small text-rf-muted">
-              Chỉ dùng thẻ thử nghiệm khi thanh toán Stripe. Phương thức khả
-              dụng được xác nhận trong báo giá.
+              {shop.codCheckoutEnabled
+                ? "Thanh toán cho nhân viên giao hàng. Bạn có thể tự hủy trước khi cửa hàng đóng gói."
+                : "Chỉ dùng thẻ thử nghiệm khi thanh toán Stripe."}
             </p>
           </section>
           <Link className={tw.text_link} href="/cart">
@@ -575,6 +652,11 @@ function CheckoutForm() {
               </button>
             </div>
             <p role="status">{couponMessage}</p>
+            {quoteError?.fingerprint === fingerprint && (
+              <button type="button" onClick={() => refreshQuote((n) => n + 1)}>
+                Lấy lại báo giá
+              </button>
+            )}
           </section>
           <section className={tw.panel_summary}>
             <h2>Tóm tắt đơn hàng</h2>
@@ -587,7 +669,12 @@ function CheckoutForm() {
             {shop.user ? (
               <button
                 className={tw.btn_full}
-                disabled={placing || shop.cartPending > 0}
+                disabled={
+                  placing ||
+                  shop.cartPending > 0 ||
+                  !confirmed?.id ||
+                  !confirmed.methods.includes(payment)
+                }
               >
                 {placing
                   ? "Đang tạo đơn hàng…"
@@ -606,8 +693,7 @@ function CheckoutForm() {
                 {confirmed
                   ? "Đã nhận báo giá từ cửa hàng. "
                   : "Tổng hiện tại là ước tính. "}
-                Server kiểm tra lại giá, phí và tồn khi xác nhận. COD chưa ghi
-                nhận thu tiền.
+                Giá, phí vận chuyển và tồn kho sẽ được kiểm tra lại khi tạo đơn.
               </span>
             </div>
           </section>

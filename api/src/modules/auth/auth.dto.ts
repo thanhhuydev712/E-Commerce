@@ -51,6 +51,12 @@ export class RegisterDto extends EmailDto {
 export class ChallengeTokenDto {
   @ApiProperty() @IsString() @MinLength(32) @MaxLength(256) token: string;
 }
+export class VerifyEmailDto extends ChallengeTokenDto {
+  @ApiPropertyOptional({ description: 'Required in customer accounts mode' })
+  @IsOptional()
+  @PasswordField(1)
+  password?: string;
+}
 export class ResetPasswordDto extends ChallengeTokenDto {
   @ApiProperty() @PasswordField() newPassword: string;
 }

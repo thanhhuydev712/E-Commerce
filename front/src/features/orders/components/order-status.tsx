@@ -10,6 +10,39 @@ const tw = {
 };
 
 // Dữ liệu nghiệp vụ từ CatalogProvider/ShopProvider kết nối API.
+
+const labels: Record<string, string> = {
+  PENDING_PAYMENT: "Chờ thanh toán",
+  CONFIRMED: "Đã tiếp nhận",
+  PROCESSING: "Đang xử lý",
+  COMPLETED: "Hoàn tất",
+  CANCELLED: "Đã hủy",
+  EXPIRED: "Hết hạn",
+  READY: "Đã đóng gói",
+  SHIPPED: "Đang giao",
+  FAILED: "Giao chưa thành công",
+  RETURNED: "Đã hoàn về kho",
+  DELIVERED: "Đã giao",
+};
+export const label = (value: string) => labels[value] ?? value;
+export const stage = (order: Order) =>
+  label(
+    order.backendStatus === "COMPLETED"
+      ? "COMPLETED"
+      : (order.shipment?.status ?? order.backendStatus),
+  );
+export const paymentLabel = (order: Order) =>
+  order.payment === "paid"
+    ? "Đã thanh toán"
+    : order.status === "cancelled"
+      ? "Không cần thanh toán"
+      : order.paymentMethod === "COD"
+        ? order.shipment?.status === "DELIVERED"
+          ? "Đã thu tiền khi giao hàng"
+          : "Thanh toán khi nhận hàng"
+        : order.payment === "failed"
+          ? "Thanh toán thất bại"
+          : "Chờ thanh toán";
 export function OrderStatus({ order }: { order: Order }) {
   return (
     <div className="rf-status-row flex flex-wrap my-3 gap-1.75">
@@ -20,7 +53,7 @@ export function OrderStatus({ order }: { order: Order }) {
           tw.status
         }
       >
-        {order.status === "cancelled" ? "Đã hủy" : "Đang xử lý"}
+        {stage(order)}
       </span>
       <span
         className={
@@ -29,11 +62,7 @@ export function OrderStatus({ order }: { order: Order }) {
           tw.status
         }
       >
-        {order.payment === "paid"
-          ? "Đã thanh toán"
-          : order.payment === "failed"
-            ? "Thanh toán thất bại"
-            : "Chờ thanh toán"}
+        {paymentLabel(order)}
       </span>
     </div>
   );

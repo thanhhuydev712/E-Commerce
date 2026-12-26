@@ -1,4 +1,10 @@
 import {
+  customerRoles,
+  isCustomer,
+  sessionAllowed,
+} from './customer-policy.js';
+import type { PasswordRecoveryService } from './password-recovery.service.js';
+import {
   Inject,
   Injectable,
   UnauthorizedException,
@@ -134,9 +140,19 @@ export class AuthService {
       expiresAt,
     };
   }
-  async register(dto: RegisterDto) {
+  async register(dto: RegisterDto, recovery: PasswordRecoveryService) {
+    const customers = this.config.get('CUSTOMER_ACCOUNTS_ENABLED') === true;
+    const email = dto.email.trim().toLowerCase();
     const passwordHash = await bcrypt.hash(dto.password, 12);
     return this.prisma.$transaction(async (tx) => {
+      if (customers) {
+        // Serialize concurrent signups without changing credentials on a duplicate.
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${email},20261122))`;
+        if (
+          await tx.user.findUnique({ where: { email }, select: { id: true } })
+        )
+          return recovery.request(email, 'VERIFY_EMAIL', tx);
+      }
       const role = await tx.role.findUnique({ where: { code: 'CUSTOMER' } });
       if (!role)
         throw new ServiceUnavailableException(
@@ -144,7 +160,7 @@ export class AuthService {
         );
       const user = await tx.user.create({
         data: {
-          email: dto.email.trim().toLowerCase(),
+          email,
           passwordHash,
           firstName: dto.firstName,
           lastName: dto.lastName,
@@ -161,6 +177,7 @@ export class AuthService {
           entityId: user.id,
         },
       });
+      if (customers) return recovery.request(email, 'VERIFY_EMAIL', tx);
       return this.createSession(tx, user.id);
     });
   }
@@ -176,10 +193,14 @@ export class AuthService {
       throw new UnauthorizedException('Invalid credentials');
     return this.prisma.$transaction(async (tx) => {
       await lockUser(tx, this.prisma.schema, user.id);
-      const current = await tx.user.findUnique({ where: { id: user.id } });
+      const current = await tx.user.findUnique({
+        where: { id: user.id },
+        include: customerRoles,
+      });
       if (
         !current ||
         current.status !== 'ACTIVE' ||
+        !sessionAllowed(this.config, current) ||
         current.passwordHash !== user.passwordHash
       )
         throw new UnauthorizedException('Invalid credentials');
@@ -225,7 +246,11 @@ export class AuthService {
     const payload = await this.parseRefresh(token);
     const session = await this.prisma.authSession.findUnique({
       where: { id: payload.sid },
-      include: { user: { select: { status: true } } },
+      include: {
+        user: {
+          select: { status: true, emailVerifiedAt: true, ...customerRoles },
+        },
+      },
     });
     if (
       !session ||
@@ -233,7 +258,8 @@ export class AuthService {
       session.familyId !== payload.fid ||
       session.revokedAt ||
       session.expiresAt <= new Date() ||
-      session.user.status !== 'ACTIVE'
+      session.user.status !== 'ACTIVE' ||
+      !sessionAllowed(this.config, session.user)
     )
       throw new UnauthorizedException(
         'Session is invalid or no longer current',
@@ -272,7 +298,8 @@ export class AuthService {
         session.familyId !== payload.fid ||
         session.revokedAt ||
         session.expiresAt <= new Date() ||
-        session.user.status !== 'ACTIVE'
+        session.user.status !== 'ACTIVE' ||
+        !sessionAllowed(this.config, session.user)
       )
         return null;
       const hash = tokenHash(token);
@@ -387,6 +414,7 @@ export class AuthService {
     token: string,
     purpose: ChallengeMessage['purpose'],
     newPassword?: string,
+    verificationPassword?: string,
   ) {
     const hash = tokenHash(token);
     const challenge = await this.prisma.authChallenge.findUnique({
@@ -402,7 +430,7 @@ export class AuthService {
       await lockUser(tx, this.prisma.schema, challenge.userId);
       const current = await tx.authChallenge.findUnique({
         where: { id: challenge.id },
-        include: { user: true },
+        include: { user: { include: customerRoles } },
       });
       if (
         !current ||
@@ -412,7 +440,19 @@ export class AuthService {
         current.user.status !== 'ACTIVE'
       )
         throw new BadRequestException('Challenge is invalid or expired');
-      if (
+      if (this.config.get('CUSTOMER_ACCOUNTS_ENABLED') === true) {
+        if (
+          !isCustomer(current.user) ||
+          (purpose === 'VERIFY_EMAIL' &&
+            (current.user.emailVerifiedAt ||
+              !verificationPassword ||
+              !(await bcrypt.compare(
+                verificationPassword,
+                current.user.passwordHash,
+              ))))
+        )
+          throw new BadRequestException('Challenge is invalid or expired');
+      } else if (
         this.config.get('PASSWORD_RECOVERY_ENABLED') === true &&
         !this.config
           .getOrThrow<string>('PASSWORD_RECOVERY_ALLOWED_EMAILS')

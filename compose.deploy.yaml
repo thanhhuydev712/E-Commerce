@@ -28,6 +28,9 @@ services:
     environment:
       NODE_ENV: production
       PORT: "3001"
+      STAFF_PORTAL: "false"
+      COD_CHECKOUT_ENABLED: "false"
+      CUSTOMER_ACCOUNTS_ENABLED: "false"
       PREVIEW_READ_ONLY: "true"
       INTERACTIVE_DEMO: ${INTERACTIVE_DEMO:-false}
       PASSWORD_RECOVERY_ENABLED: ${PASSWORD_RECOVERY_ENABLED:-false}
@@ -54,6 +57,9 @@ services:
     image: ${FRONT_IMAGE:?Use an immutable frontend image digest}
     environment:
       API_INTERNAL_URL: http://api:3001
+      STAFF_PORTAL: "false"
+      COD_CHECKOUT_ENABLED: "false"
+      CUSTOMER_ACCOUNTS_ENABLED: "false"
       PREVIEW_READ_ONLY: "true"
       INTERACTIVE_DEMO: ${INTERACTIVE_DEMO:-false}
       PASSWORD_RECOVERY_ENABLED: ${PASSWORD_RECOVERY_ENABLED:-false}

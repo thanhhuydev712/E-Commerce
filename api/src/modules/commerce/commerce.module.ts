@@ -1,3 +1,5 @@
+import { FulfillmentController } from './fulfillment.controller.js';
+import { OperationsController } from './operations.controller.js';
 import { Module } from '@nestjs/common';
 import { CommerceService } from './commerce.service.js';
 import { OrderService } from './order.service.js';
@@ -13,6 +15,12 @@ import { StripeController } from './stripe.controller.js';
     StripeGateway,
     StripePaymentService,
   ],
-  controllers: [CommerceController, AdminStoreController, StripeController],
+  controllers: [
+    FulfillmentController,
+    OperationsController,
+    CommerceController,
+    AdminStoreController,
+    StripeController,
+  ],
 })
 export class CommerceModule {}

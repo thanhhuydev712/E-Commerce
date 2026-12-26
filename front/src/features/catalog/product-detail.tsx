@@ -1,4 +1,5 @@
 "use client";
+import { CheckoutContent } from "@/src/components/layout/checkout-content";
 import { useCatalog } from "@/src/catalog/catalog-provider";
 import Link from "next/link";
 import { motion } from "@/src/components/ui/motion";
@@ -198,7 +199,11 @@ export function ProductDetail({ product }: { product: Product }) {
             <strong>{money(variant.price)}</strong>
             {BigInt(variant.oldPrice ?? variant.price) >
               BigInt(variant.price) && <del>{money(variant.oldPrice)}</del>}
-            <small>Giá tham khảo trong bản trải nghiệm</small>
+            <small>
+              <CheckoutContent cod="Phí giao hàng được tính khi đặt đơn">
+                Giá tham khảo trong bản trải nghiệm
+              </CheckoutContent>
+            </small>
           </div>
           <fieldset className={tw.detail_offer}>
             <legend>
@@ -289,19 +294,21 @@ export function ProductDetail({ product }: { product: Product }) {
                 } else shop.notify("Số lượng vượt tồn khả dụng.");
               }}
             >
-              Mua ngay
+              {shop.customerAccountsEnabled ? "Thêm và xem giỏ" : "Mua ngay"}
             </button>
           </div>
           <div className={tw.secondary_actions}>
-            <button
-              onClick={() => shop.toggle("wishlist", product.id)}
-              aria-pressed={shop.wishlist.includes(product.id)}
-            >
-              <Heart size={16} />
-              {shop.wishlist.includes(product.id)
-                ? "Đã yêu thích"
-                : "Yêu thích"}
-            </button>
+            {!shop.customerAccountsEnabled && (
+              <button
+                onClick={() => shop.toggle("wishlist", product.id)}
+                aria-pressed={shop.wishlist.includes(product.id)}
+              >
+                <Heart size={16} />
+                {shop.wishlist.includes(product.id)
+                  ? "Đã yêu thích"
+                  : "Yêu thích"}
+              </button>
+            )}
             <button
               onClick={() => shop.toggle("compare", product.id)}
               aria-pressed={shop.compare.includes(product.id)}

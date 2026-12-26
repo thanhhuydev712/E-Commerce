@@ -15,6 +15,24 @@ import { publicCatalogScope } from '../catalog/catalog-read.js';
 import { productLock, catalogReadLock } from '../catalog/catalog-locks.js';
 import type { PlaceOrderDto, QuoteDto } from './commerce.dto.js';
 import { StripeGateway } from './stripe.gateway.js';
+const customerOrder = {
+  orderItems: true,
+  orderAddresses: true,
+  payment: true,
+  shipments: {
+    select: {
+      status: true,
+      carrierCode: true,
+      trackingNumber: true,
+      shippedAt: true,
+      deliveredAt: true,
+      shipmentEvents: {
+        select: { status: true, occurredAt: true },
+        orderBy: { occurredAt: 'asc' },
+      },
+    },
+  },
+} as const;
 type Quote = {
   cartId: string;
   cartVersion: number;
@@ -47,11 +65,12 @@ export class OrderService {
     @Inject(CommerceService) private readonly commerce: CommerceService,
     @Inject(StripeGateway) private readonly stripe: StripeGateway,
   ) {}
-  async price(
+  private async price(
     tx: DbTransaction,
     userId: string,
     dto: QuoteDto,
-  ): Promise<Quote> {
+    codOnly = !this.stripe.enabled,
+  ): Promise<{ warehouseId?: string; snapshot: Quote }> {
     const cart = await this.commerce.activeCart(tx, userId);
     const items = await tx.cartItem.findMany({
       where: { cartId: cart.id },
@@ -93,6 +112,28 @@ export class OrderService {
         quantity: item.quantity,
       };
     });
+
+    let warehouseId: string | undefined;
+    if (codOnly) {
+      // Keep the intersection of active warehouses that can cover every line.
+      let eligible: string[] | undefined;
+      for (const variant of variants) {
+        const needed = items.find(
+          (item) => item.variantId === variant.id,
+        )!.quantity;
+        const enough = variant.inventoryBalances
+          .filter((b) => b.onHand - b.reserved - b.unavailable >= needed)
+          .map((b) => b.warehouseId);
+        eligible = eligible
+          ? eligible.filter((id) => enough.includes(id))
+          : enough;
+      }
+      warehouseId = eligible?.sort((a, b) => a.localeCompare(b))[0];
+      if (!warehouseId)
+        throw new ConflictException(
+          'Không có một kho đủ hàng cho cả đơn COD. Vui lòng tách đơn hoặc liên hệ cửa hàng.',
+        );
+    }
     const subtotal = lines.reduce(
       (sum, l) => sum + BigInt(l.price) * BigInt(l.quantity),
       0n,
@@ -154,12 +195,29 @@ export class OrderService {
     const shippingConfig = (
       settings?.value as
         | {
-            shipping?: { standard: string; express: string; freeAbove: string };
+            shipping?: {
+              standard: string;
+              express: string;
+              freeAbove: string;
+              paused?: boolean;
+            };
           }
         | undefined
     )?.shipping;
-    if (!shippingConfig)
+    if (
+      !shippingConfig ||
+      ![
+        shippingConfig.standard,
+        shippingConfig.express,
+        shippingConfig.freeAbove,
+      ].every((value) => /^(0|[1-9][0-9]{0,11})$/.test(value)) ||
+      BigInt(shippingConfig.standard) > BigInt(shippingConfig.express)
+    )
       throw new ServiceUnavailableException('Shipping is not configured');
+    if (codOnly && shippingConfig.paused === true)
+      throw new ConflictException(
+        'Cửa hàng đang tạm dừng nhận đơn COD mới. Đơn đã đặt vẫn được xử lý.',
+      );
     const baseShipping =
       subtotal >= BigInt(shippingConfig.freeAbove)
         ? 0n
@@ -173,26 +231,29 @@ export class OrderService {
     if (total > 9223372036854775807n)
       throw new ConflictException('Order amount exceeds supported range');
     return {
-      cartId: cart.id,
-      cartVersion: cart.version,
-      lines,
-      subtotal: String(subtotal),
-      discount: String(discount),
-      shipping: String(shipping),
-      total: String(total),
-      customer: dto.customer,
-      address: dto.address,
-      phone: dto.phone,
-      express: !!dto.express,
-      couponId,
-      promotionId,
+      warehouseId,
+      snapshot: {
+        cartId: cart.id,
+        cartVersion: cart.version,
+        lines,
+        subtotal: String(subtotal),
+        discount: String(discount),
+        shipping: String(shipping),
+        total: String(total),
+        customer: dto.customer,
+        address: dto.address,
+        phone: dto.phone,
+        express: !!dto.express,
+        couponId,
+        promotionId,
+      },
     };
   }
   async quote(userId: string, dto: QuoteDto) {
     return this.prisma.$transaction(
       async (tx) => {
         await this.commerce.userLock(tx, userId);
-        const snapshot = await this.price(tx, userId, dto);
+        const { snapshot } = await this.price(tx, userId, dto);
         const quote = await tx.checkoutSession.create({
           data: {
             cartId: snapshot.cartId,
@@ -251,22 +312,27 @@ export class OrderService {
           ...new Set(saved.lines.map((l) => l.productId)),
         ].sort())
           await productLock(tx, this.prisma.schema, productId);
-        const snapshot = await this.price(tx, userId, {
-          customer: saved.customer,
-          address: saved.address,
-          phone: saved.phone,
-          express: saved.express,
-          couponCode: saved.couponId
-            ? (
-                await tx.coupon.findUniqueOrThrow({
-                  where: { id: saved.couponId },
-                })
-              ).code
-            : undefined,
-        });
+        const { snapshot, warehouseId } = await this.price(
+          tx,
+          userId,
+          {
+            customer: saved.customer,
+            address: saved.address,
+            phone: saved.phone,
+            express: saved.express,
+            couponCode: saved.couponId
+              ? (
+                  await tx.coupon.findUniqueOrThrow({
+                    where: { id: saved.couponId },
+                  })
+                ).code
+              : undefined,
+          },
+          dto.method === 'COD',
+        );
         if (hash(snapshot) !== quote.quoteHash)
           throw new ConflictException(
-            'Cart, stock or prices changed; request a new quote',
+            'Giỏ hàng, phí giao, giá hoặc tồn kho đã đổi. Vui lòng xem lại báo giá.',
           );
         const orderId = randomUUID(),
           number = `RF-${Date.now()}-${randomUUID().slice(0, 6).toUpperCase()}`;
@@ -318,6 +384,7 @@ export class OrderService {
             completeness: 'COMPLETE',
           },
         });
+
         let remainingDiscount = BigInt(snapshot.discount);
         for (const [index, line] of snapshot.lines.entries()) {
           const lineSubtotal = BigInt(line.price) * BigInt(line.quantity);
@@ -360,6 +427,7 @@ export class OrderService {
           const balances = await tx.inventoryBalance.findMany({
             where: {
               variantId: line.variantId,
+              warehouseId,
               warehouse: { status: 'ACTIVE' },
             },
             orderBy: { id: 'asc' },
@@ -506,7 +574,7 @@ export class OrderService {
   async list(userId: string) {
     const rows = await this.prisma.order.findMany({
       where: { userId },
-      include: { orderItems: true, orderAddresses: true, payment: true },
+      include: customerOrder,
       orderBy: { placedAt: 'desc' },
       take: 100,
     });
@@ -515,7 +583,7 @@ export class OrderService {
   async detail(userId: string, id: string) {
     const order = await this.prisma.order.findFirst({
       where: { id, userId },
-      include: { orderItems: true, orderAddresses: true, payment: true },
+      include: customerOrder,
     });
     if (!order) throw new NotFoundException('Order not found');
     const history = await this.prisma.orderStatusHistory.findMany({
@@ -535,19 +603,19 @@ export class OrderService {
     });
     return { ...this.view(order), history, documents };
   }
-  private view(
-    row: Prisma.OrderGetPayload<{
-      include: { orderItems: true; orderAddresses: true; payment: true };
-    }>,
-  ) {
+  private view(row: Prisma.OrderGetPayload<{ include: typeof customerOrder }>) {
     return {
       id: row.id,
       number: row.number,
       createdAt: row.placedAt,
       status: ['CANCELLED', 'EXPIRED'].includes(row.status)
         ? 'cancelled'
-        : 'processing',
+        : row.status === 'COMPLETED'
+          ? 'completed'
+          : 'processing',
       backendStatus: row.status,
+      shipment: row.shipments[0] ?? null,
+      express: !!(row.pricingSnapshot as { express?: boolean })?.express,
       payment: row.payment?.status === 'PAID' ? 'paid' : 'pending',
       paymentMethod:
         (row.pricingSnapshot as { method?: string }).method ?? 'COD',
@@ -593,6 +661,7 @@ export class OrderService {
     id: string,
     status: 'CANCELLED' | 'EXPIRED',
     stripeExpired = false,
+    staff?: { actorId: string; reason: string },
   ) {
     const order = await tx.order.findFirst({
       where: { id, userId },
@@ -601,7 +670,9 @@ export class OrderService {
     if (!order) throw new NotFoundException('Order not found');
     if (['CANCELLED', 'EXPIRED'].includes(order.status)) return;
     if (
-      !['CONFIRMED', 'PENDING_PAYMENT'].includes(order.status) ||
+      !(
+        staff ? ['CONFIRMED', 'PROCESSING'] : ['CONFIRMED', 'PENDING_PAYMENT']
+      ).includes(order.status) ||
       order.payment?.capturedAmount !== 0n
     )
       throw new ConflictException('Order cannot be cancelled; contact support');
@@ -657,7 +728,8 @@ export class OrderService {
           operationKey: `cancel:${reservation.id}`,
           sourceType: 'ORDER',
           sourceId: id,
-          actorId: status === 'EXPIRED' ? undefined : userId,
+          actorId:
+            status === 'EXPIRED' ? undefined : (staff?.actorId ?? userId),
           occurredAt: new Date(),
         },
       });
@@ -670,7 +742,7 @@ export class OrderService {
         cancellationReason:
           status === 'EXPIRED'
             ? 'Payment session expired'
-            : 'Customer cancellation',
+            : (staff?.reason ?? 'Customer cancellation'),
         version: { increment: 1 },
       },
     });
@@ -683,13 +755,13 @@ export class OrderService {
         orderId: id,
         fromStatus: order.status,
         toStatus: status,
-        actorId: status === 'EXPIRED' ? undefined : userId,
+        actorId: status === 'EXPIRED' ? undefined : (staff?.actorId ?? userId),
         operationKey: `cancelled:${id}`,
       },
     });
     await tx.auditLog.create({
       data: {
-        actorId: status === 'EXPIRED' ? undefined : userId,
+        actorId: status === 'EXPIRED' ? undefined : (staff?.actorId ?? userId),
         actorType: status === 'EXPIRED' ? 'SYSTEM' : 'USER',
         action: status === 'EXPIRED' ? 'ORDER_EXPIRE' : 'ORDER_CANCEL',
         entityType: 'ORDER',

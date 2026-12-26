@@ -49,6 +49,15 @@ export class InventoryService {
     };
     const [items, total] = await this.prisma.$transaction([
       this.prisma.inventoryBalance.findMany({
+        include: {
+          variant: {
+            select: {
+              sku: true,
+              name: true,
+              product: { select: { name: true } },
+            },
+          },
+        },
         where,
         orderBy: { id: 'asc' },
         skip: (query.page - 1) * query.limit,
@@ -72,6 +81,11 @@ export class InventoryService {
     };
     const [items, total] = await this.prisma.$transaction([
       this.prisma.inventoryMovement.findMany({
+        include: {
+          balance: {
+            select: { warehouseId: true, variant: { select: { sku: true } } },
+          },
+        },
         where,
         orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }],
         skip: (query.page - 1) * query.limit,
@@ -87,6 +101,12 @@ export class InventoryService {
         'Idempotency-Key must contain 8-96 safe characters',
       );
     if (!dto.delta) throw new BadRequestException('Adjustment must be nonzero');
+    const kind = dto.kind ?? 'ADJUST';
+    if (dto.reason.trim().length < 3 || (kind !== 'ADJUST' && dto.delta < 0))
+      throw new BadRequestException('Kiểm tra lại lý do và số lượng.');
+    const unavailableDelta =
+      kind === 'QUARANTINE' ? dto.delta : kind === 'RESTORE' ? -dto.delta : 0;
+    const onHandDelta = unavailableDelta ? 0 : dto.delta;
     const operation = 'INVENTORY_ADJUST',
       actorScope = actorId;
     const requestHash = createHash('sha256')
@@ -95,6 +115,7 @@ export class InventoryService {
           variantId: dto.variantId.toLowerCase(),
           warehouseId: dto.warehouseId.toLowerCase(),
           delta: dto.delta,
+          ...(kind === 'ADJUST' ? {} : { kind }),
           version: dto.expectedVersion,
           reason: dto.reason,
         }),
@@ -156,9 +177,11 @@ export class InventoryService {
         throw new ConflictException(
           'Balance version changed; reload before adjusting',
         );
-      const next = current.onHand + dto.delta;
+      const next = current.onHand + onHandDelta;
+      const unavailable = current.unavailable + unavailableDelta;
       if (
-        next < current.reserved + current.unavailable ||
+        unavailable < 0 ||
+        next < current.reserved + unavailable ||
         next < 0 ||
         next > 2147483647
       )
@@ -167,19 +190,20 @@ export class InventoryService {
         );
       const updated = await tx.inventoryBalance.update({
         where: { id: balance.id },
-        data: { onHand: next, version: { increment: 1 } },
+        data: { onHand: next, unavailable, version: { increment: 1 } },
       });
       const movementId = randomUUID();
       await tx.inventoryMovement.create({
         data: {
           id: movementId,
           balanceId: balance.id,
-          onHandDelta: dto.delta,
+          onHandDelta,
           reservedDelta: 0,
-          unavailableDelta: 0,
-          kind: 'ADJUST',
+          unavailableDelta,
+          kind: kind === 'RESTORE' ? 'QUARANTINE' : kind,
           operationKey,
-          sourceType: 'MANUAL_ADJUSTMENT',
+          sourceType:
+            kind === 'ADJUST' ? 'MANUAL_ADJUSTMENT' : 'MANUAL_' + kind,
           sourceId: movementId,
           reason: dto.reason,
           actorId,
@@ -201,10 +225,14 @@ export class InventoryService {
         data: {
           actorId,
           actorType: 'USER',
-          action: 'STOCK_ADJUST',
+          action: 'STOCK_' + kind,
           entityType: 'INVENTORY_MOVEMENT',
           entityId: movementId,
-          beforeRedacted: { onHand: current.onHand, version: current.version },
+          beforeRedacted: {
+            onHand: current.onHand,
+            unavailable: current.unavailable,
+            version: current.version,
+          },
           afterRedacted: { ...result, requestHash },
           reason: dto.reason,
         },

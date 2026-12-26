@@ -1,4 +1,5 @@
 "use client";
+
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -29,9 +30,8 @@ const tw = {
   ].join(" "),
 };
 
-/** Chỉ vùng số lượng so sánh cần đọc state; footer còn lại vẫn render ở server. */
 export function StoreQuickNav() {
-  const { compare } = useShop();
+  const { compare, customerAccountsEnabled } = useShop();
   const pathname = usePathname();
   const isWishlist = pathname === "/account/wishlist";
   return (
@@ -55,13 +55,20 @@ export function StoreQuickNav() {
           <SlidersHorizontal size={20} />
           Ráp PC
         </Link>
-        <Link
-          href="/account/wishlist"
-          aria-current={isWishlist ? "page" : undefined}
-        >
-          <Heart size={20} />
-          Yêu thích
-        </Link>
+        {customerAccountsEnabled ? (
+          <Link href="/pc-builder/saved">
+            <SlidersHorizontal size={20} />
+            PC đã lưu
+          </Link>
+        ) : (
+          <Link
+            href="/account/wishlist"
+            aria-current={isWishlist ? "page" : undefined}
+          >
+            <Heart size={20} />
+            Yêu thích
+          </Link>
+        )}
         <Link
           href="/account"
           aria-current={

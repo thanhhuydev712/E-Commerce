@@ -43,6 +43,17 @@ jobs:
     needs: changes
     if: needs.changes.outputs.application == 'true'
     runs-on: ubuntu-latest
+    services:
+      accounts-db:
+        image: postgres:17-bookworm@sha256:40865bc877a289da75963d97d72b59633f639fc5af7a4e856bfa3714cae5b536
+        env:
+          POSTGRES_USER: build
+          POSTGRES_PASSWORD: build
+          POSTGRES_DB: build
+        ports: ['127.0.0.1:5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U build -d build"
+          --health-interval 5s --health-timeout 5s --health-retries 12
     env:
       DATABASE_URL: postgresql://build:build@127.0.0.1:5432/build
     steps:
@@ -63,6 +74,9 @@ jobs:
           npm run lint
           npm run build
           npm test
+      - name: Isolated accounts, staff, orders and inventory
+        working-directory: api
+        run: TEST_DATABASE_URL="$DATABASE_URL" npm run test:e2e -- customer-accounts identity staff-portal storefront catalog
       - name: Release manifest contracts
         run: node --test infra/scripts/release.test.mjs
       - name: Frontend — install, lint, format, build

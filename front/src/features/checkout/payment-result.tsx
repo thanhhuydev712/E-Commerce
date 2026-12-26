@@ -37,6 +37,12 @@ const tw = {
 // Dữ liệu nghiệp vụ từ CatalogProvider/ShopProvider kết nối API.
 export function PaymentResult({ id }: { id: string }) {
   const shop = useShop();
+  if (shop.customerAccountsEnabled && !shop.codCheckoutEnabled)
+    return <Empty title="Thanh toán chưa được mở" />;
+  return <OrderResult id={id} />;
+}
+function OrderResult({ id }: { id: string }) {
+  const shop = useShop();
   const {
     data: order,
     error,
@@ -86,20 +92,29 @@ export function PaymentResult({ id }: { id: string }) {
         <h1>
           {order.status === "cancelled"
             ? "Đơn hàng đã hủy hoặc hết hạn."
-            : order.payment === "paid"
-              ? "Cấu hình mới đã có điểm bắt đầu!"
-              : order.payment === "failed"
-                ? "Đơn đã tạo, thanh toán chưa thành công."
-                : "Đơn đã tạo, đang chờ xác nhận thanh toán."}
+            : order.paymentMethod === "COD"
+              ? order.shipment?.status === "DELIVERED"
+                ? "Đã giao đơn hàng."
+                : "Đã tiếp nhận đơn hàng COD."
+              : order.payment === "paid"
+                ? "Cấu hình mới đã có điểm bắt đầu!"
+                : order.payment === "failed"
+                  ? "Đơn đã tạo, thanh toán chưa thành công."
+                  : "Đơn đã tạo, đang chờ xác nhận thanh toán."}
         </h1>
         <p>
-          Mã đơn <strong>{id}</strong> · Tổng cộng{" "}
+          Mã đơn <strong>{order.number}</strong> · Tổng cộng{" "}
           <strong>{money(order.total)}</strong>
         </p>
         <p>
           {order.paymentMethod === "STRIPE"
             ? "Trạng thái được xác minh từ Stripe qua backend; quay lại trang này không tự xác nhận đã thanh toán."
-            : "COD chưa ghi nhận thu tiền; thanh toán khi nhận hàng."}
+            : order.status === "cancelled"
+              ? "Không cần thanh toán."
+              : order.shipment?.status === "DELIVERED" ||
+                  order.payment === "paid"
+                ? "Đã thu tiền khi giao hàng."
+                : "Thanh toán đúng tổng tiền khi nhận hàng."}
         </p>
         <StripePaymentActions order={order} reload={reload} />
         <button type="button" onClick={reload} className={tw.btn_btn_outline}>

@@ -8,18 +8,29 @@ import {
 export class MessageDto {
   @ApiProperty() message: string;
 }
-export function ApiData(type: Type<unknown>, status = 200, array = false) {
+export function ApiData(
+  type: Type<unknown>,
+  status = 200,
+  array = false,
+  alternative?: Type<unknown>,
+) {
   return applyDecorators(
-    ApiExtraModels(type),
+    ApiExtraModels(type, ...(alternative ? [alternative] : [])),
     ApiResponse({
       status,
       schema: {
         type: 'object',
         required: ['data', 'meta'],
         properties: {
-          data: array
-            ? { type: 'array', items: { $ref: getSchemaPath(type) } }
-            : { $ref: getSchemaPath(type) },
+          data: alternative
+            ? {
+                oneOf: [type, alternative].map((model) => ({
+                  $ref: getSchemaPath(model),
+                })),
+              }
+            : array
+              ? { type: 'array', items: { $ref: getSchemaPath(type) } }
+              : { $ref: getSchemaPath(type) },
           meta: {
             type: 'object',
             required: ['requestId'],

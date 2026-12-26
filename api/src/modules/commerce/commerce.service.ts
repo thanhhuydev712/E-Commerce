@@ -20,14 +20,15 @@ import type {
 } from './commerce.dto.js';
 @Injectable()
 export class CommerceService {
-  private readonly interactiveDemo: boolean;
+  private readonly readOnlyCatalog: boolean;
   constructor(
     @Inject(PrismaService) readonly prisma: PrismaService,
     @Inject(ConfigService) config: ConfigService,
   ) {
-    this.interactiveDemo =
+    this.readOnlyCatalog =
       config.get<boolean>('PREVIEW_READ_ONLY') === true &&
-      config.get<boolean>('INTERACTIVE_DEMO') === true;
+      (config.get<boolean>('INTERACTIVE_DEMO') === true ||
+        config.get<boolean>('CUSTOMER_ACCOUNTS_ENABLED') === true);
   }
   async userLock(tx: DbTransaction, userId: string) {
     await lockUser(tx, this.prisma.schema, userId);
@@ -95,7 +96,7 @@ export class CommerceService {
             tx,
             this.prisma.schema,
             productId,
-            this.interactiveDemo,
+            this.readOnlyCatalog,
           );
         const scope = await publicCatalogScope(tx);
         for (const line of requested.sort((a, b) =>
@@ -314,7 +315,13 @@ export class CommerceService {
   tickets(userId: string) {
     return this.prisma.supportTicket.findMany({
       where: { userId },
-      include: {
+      select: {
+        id: true,
+        number: true,
+        subject: true,
+        status: true,
+        createdAt: true,
+        updatedAt: true,
         supportMessages: {
           where: { visibility: 'CUSTOMER' },
           orderBy: { createdAt: 'asc' },

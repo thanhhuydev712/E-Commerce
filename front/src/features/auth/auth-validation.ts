@@ -38,7 +38,11 @@ export function validatePassword(value: string, minimum = 12) {
   return undefined;
 }
 
-export function validateAuth(values: AuthValues, mode: string): AuthErrors {
+export function validateAuth(
+  values: AuthValues,
+  mode: string,
+  verifyPassword = false,
+): AuthErrors {
   const errors: AuthErrors = {};
   if (["login", "register", "forgot-password"].includes(mode))
     errors.email = validateEmail(values.email);
@@ -50,7 +54,10 @@ export function validateAuth(values: AuthValues, mode: string): AuthErrors {
     else if (length > 100)
       errors.name = "Tên hiển thị không được dài quá 100 ký tự.";
   }
-  if (["login", "register", "reset-password"].includes(mode))
+  if (
+    ["login", "register", "reset-password"].includes(mode) ||
+    (mode === "verify-email" && verifyPassword)
+  )
     errors.password = validatePassword(
       values.password,
       mode === "login" ? 1 : 12,

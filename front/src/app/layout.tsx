@@ -43,26 +43,44 @@ export default function RootLayout({
 async function ConnectedStore({ children }: { children: React.ReactNode }) {
   const data = await getStorefront();
   const readOnlyPreview = process.env.PREVIEW_READ_ONLY === "true";
+  const staffPortal = readOnlyPreview && process.env.STAFF_PORTAL === "true";
   const interactiveDemo =
     readOnlyPreview && process.env.INTERACTIVE_DEMO === "true";
+  const customerAccountsEnabled =
+    readOnlyPreview &&
+    !interactiveDemo &&
+    process.env.PASSWORD_RECOVERY_ENABLED === "true" &&
+    process.env.CUSTOMER_ACCOUNTS_ENABLED === "true";
+  const codCheckoutEnabled =
+    customerAccountsEnabled &&
+    !staffPortal &&
+    process.env.COD_CHECKOUT_ENABLED === "true";
   const passwordRecoveryEnabled =
-    interactiveDemo && process.env.PASSWORD_RECOVERY_ENABLED === "true";
+    (interactiveDemo || customerAccountsEnabled) &&
+    process.env.PASSWORD_RECOVERY_ENABLED === "true";
   return (
     <CatalogProvider initialData={data}>
       <ShopProvider
-        key={`${readOnlyPreview}:${interactiveDemo}:${passwordRecoveryEnabled}`}
+        key={`${codCheckoutEnabled}:${readOnlyPreview}:${interactiveDemo}:${customerAccountsEnabled}:${passwordRecoveryEnabled}`}
+        staffPortal={staffPortal}
+        codCheckoutEnabled={codCheckoutEnabled}
         readOnlyPreview={readOnlyPreview}
         interactiveDemo={interactiveDemo}
+        customerAccountsEnabled={customerAccountsEnabled}
         passwordRecoveryEnabled={passwordRecoveryEnabled}
       >
-        {readOnlyPreview && (
+        {readOnlyPreview && !staffPortal && (
           <aside
             className="bg-slate-900 px-4 py-3 text-center text-sm text-white"
             aria-label="Phạm vi trải nghiệm"
           >
-            {interactiveDemo
-              ? "Demo tương tác · Tài khoản thử, giỏ hàng và lưu PC · Chưa nhận đơn hoặc thanh toán."
-              : "Bản giới thiệu · Dữ liệu minh họa · Tài khoản, đặt hàng và thanh toán đang tắt."}
+            {codCheckoutEnabled
+              ? "Đặt hàng COD · Thanh toán khi nhận hàng · Theo dõi giao hàng trong tài khoản"
+              : customerAccountsEnabled
+                ? "Dữ liệu sản phẩm minh họa · Mở tài khoản, giỏ hàng và lưu PC · Chưa nhận đơn hoặc thanh toán."
+                : interactiveDemo
+                  ? "Demo tương tác · Tài khoản thử, giỏ hàng và lưu PC · Chưa nhận đơn hoặc thanh toán."
+                  : "Bản giới thiệu · Dữ liệu minh họa · Tài khoản, đặt hàng và thanh toán đang tắt."}
           </aside>
         )}
         {children}

@@ -8,6 +8,7 @@ import { api } from "@/src/catalog/api-client";
 import { useApiResource } from "@/src/hooks/use-api-resource";
 import { money } from "@/src/catalog/model";
 import { Empty, ProductCard } from "@/src/components/storefront";
+import { OrderStatus } from "@/src/features/orders/components/order-status";
 import { OrderDetail } from "@/src/features/orders/order-detail";
 import { accountStyles as tw } from "./account-styles";
 type Address = {
@@ -57,6 +58,14 @@ const navigation = [
   ["notifications", "Thông báo"],
   ["security", "Bảo mật & phiên"],
 ];
+const customerSections = [
+  "",
+  "profile",
+  "addresses",
+  "security",
+  "sessions",
+  "support",
+];
 export default function AccountPage({ segments }: { segments: string[] }) {
   const shop = useShop(),
     { products } = useCatalog();
@@ -89,8 +98,19 @@ export default function AccountPage({ segments }: { segments: string[] }) {
         </div>
       </section>
     );
+  const canOpen = (key: string) =>
+    customerSections.includes(key) ||
+    (key === "orders" && shop.codCheckoutEnabled);
   let content: ReactNode;
-  if (section === "orders" && id)
+  if (shop.customerAccountsEnabled && !canOpen(section))
+    content = (
+      <Empty
+        title="Tính năng này chưa được mở"
+        href="/account"
+        label="Tài khoản của tôi"
+      />
+    );
+  else if (section === "orders" && id)
     content = <OrderDetail id={id} section={detail} />;
   else if (section === "orders")
     content = (
@@ -103,8 +123,10 @@ export default function AccountPage({ segments }: { segments: string[] }) {
             <article key={order.id} className={tw.order_card_panel}>
               <strong>{order.number}</strong>
               <p>
-                {order.backendStatus} · {money(order.total)}
+                {new Date(order.createdAt).toLocaleDateString("vi-VN")} ·{" "}
+                {money(order.total)}
               </p>
+              <OrderStatus order={order} />{" "}
               <Link href={`/account/orders/${order.id}`}>Xem chi tiết</Link>
             </article>
           ))
@@ -139,14 +161,29 @@ export default function AccountPage({ segments }: { segments: string[] }) {
         <h1>Xin chào, {shop.user.name}</h1>
         <p>Dữ liệu được đồng bộ với tài khoản của bạn.</p>
         <div className={tw.account_stats}>
-          <Link href="/account/orders">
-            <strong>{shop.orders.length}</strong>
-            <span>Đơn hàng</span>
-          </Link>
-          <Link href="/account/wishlist">
-            <strong>{shop.wishlist.length}</strong>
-            <span>Yêu thích</span>
-          </Link>
+          {shop.codCheckoutEnabled && (
+            <Link href="/account/orders">
+              <strong>{shop.orders.length}</strong>
+              <span>Đơn hàng</span>
+            </Link>
+          )}
+          {shop.customerAccountsEnabled ? (
+            <Link href="/cart">
+              <strong>{shop.cart.length}</strong>
+              <span>Giỏ hàng</span>
+            </Link>
+          ) : (
+            <>
+              <Link href="/account/orders">
+                <strong>{shop.orders.length}</strong>
+                <span>Đơn hàng</span>
+              </Link>
+              <Link href="/account/wishlist">
+                <strong>{shop.wishlist.length}</strong>
+                <span>Yêu thích</span>
+              </Link>
+            </>
+          )}
           <Link href="/pc-builder/saved">
             <strong>{shop.builds.length}</strong>
             <span>Cấu hình đã lưu</span>
@@ -158,16 +195,18 @@ export default function AccountPage({ segments }: { segments: string[] }) {
     <div className="rf-account-layout grid gap-6 py-8 md:grid-cols-[240px_minmax(0,1fr)]">
       <aside className={tw.panel}>
         <h2>Tài khoản của tôi</h2>
-        <nav className="grid gap-3">
-          {navigation.map(([key, label]) => (
-            <Link
-              key={key}
-              href={`/account${key ? "/" + key : ""}`}
-              aria-current={section === key ? "page" : undefined}
-            >
-              {label}
-            </Link>
-          ))}
+        <nav className="grid gap-3 max-md:grid-cols-2 max-md:text-sm [&_a[aria-current=page]]:font-bold [&_a[aria-current=page]]:text-rf-green">
+          {navigation
+            .filter(([key]) => !shop.customerAccountsEnabled || canOpen(key))
+            .map(([key, label]) => (
+              <Link
+                key={key}
+                href={`/account${key ? "/" + key : ""}`}
+                aria-current={section === key ? "page" : undefined}
+              >
+                {label}
+              </Link>
+            ))}
           <button onClick={() => void shop.logout()}>Đăng xuất</button>
         </nav>
       </aside>
@@ -474,7 +513,10 @@ function Security() {
           <button
             onClick={() =>
               void api(`/me/sessions/${session.id}`, { method: "DELETE" })
-                .then(() => router.replace("/login"))
+                .then(() => {
+                  if (shop.customerAccountsEnabled) sessions.reload();
+                  else router.replace("/login");
+                })
                 .catch((e) => shop.notify(e.message))
             }
           >
@@ -491,6 +533,10 @@ function Security() {
               method: "PATCH",
               body: { currentPassword: current, newPassword: password },
             });
+            if (shop.customerAccountsEnabled) {
+              setCurrent("");
+              setPassword("");
+            }
             shop.expireSession();
             shop.notify("Đã đổi mật khẩu. Vui lòng đăng nhập lại.");
             router.replace("/login");

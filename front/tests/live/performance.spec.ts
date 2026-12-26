@@ -56,7 +56,7 @@ test("COD result and cancellation survive a slow or failed catalog refresh", asy
     await expect(page).toHaveURL(new RegExp("/checkout/result/" + order.id));
     await expect(
       page.getByRole("heading", {
-        name: "Đơn đã tạo, đang chờ xác nhận thanh toán.",
+        name: "Đã tiếp nhận đơn hàng COD.",
         exact: true,
       }),
     ).toBeVisible();
@@ -71,7 +71,7 @@ test("COD result and cancellation survive a slow or failed catalog refresh", asy
     );
     await expect(
       page.getByRole("heading", {
-        name: "Đơn đã tạo, đang chờ xác nhận thanh toán.",
+        name: "Đã tiếp nhận đơn hàng COD.",
         exact: true,
       }),
     ).toBeVisible();
@@ -86,7 +86,7 @@ test("COD result and cancellation survive a slow or failed catalog refresh", asy
       .click();
     expect((await cancelled).status()).toBe(200);
     await expect(
-      page.getByText("Trạng thái: CANCELLED", { exact: true }),
+      page.getByText("Trạng thái: Đã hủy", { exact: true }),
     ).toBeVisible();
     await expect(page.locator(".rf-toast")).toHaveText(
       "Đơn đã hủy; chưa cập nhật được giá và tồn kho hiển thị.",

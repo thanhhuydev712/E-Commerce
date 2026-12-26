@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsInt,
+  IsIn,
   IsString,
   Matches,
   Max,
@@ -33,6 +34,10 @@ export class BalanceQuery extends PageQuery {
   warehouseId?: string;
 }
 export class AdjustStockDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsIn(['RECEIPT', 'ADJUST', 'QUARANTINE', 'RESTORE'])
+  kind?: 'ADJUST' | 'RECEIPT' | 'QUARANTINE' | 'RESTORE';
   @ApiProperty() @Matches(DATABASE_UUID) variantId: string;
   @ApiProperty() @Matches(DATABASE_UUID) warehouseId: string;
   @ApiProperty({ description: 'Signed integer, nonzero' })

@@ -1,3 +1,4 @@
+import { ConfigService } from '@nestjs/config';
 import {
   BadRequestException,
   ForbiddenException,
@@ -12,7 +13,10 @@ import type { CreateRoleDto } from './access.dto.js';
 
 @Injectable()
 export class AccessService {
-  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+  constructor(
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Inject(ConfigService) private readonly config: ConfigService,
+  ) {}
   listRoles() {
     return this.prisma.role.findMany({
       orderBy: { code: 'asc' },
@@ -92,6 +96,10 @@ export class AccessService {
       if (!user || user.status !== 'ACTIVE')
         throw new NotFoundException('Active account not found');
       const roles = await tx.role.findMany({ where: { id: { in: roleIds } } });
+      if (roles.length > 1 && roles.some((role) => role.code === 'CUSTOMER'))
+        throw new BadRequestException(
+          'Không gộp quyền nhân viên và khách hàng.',
+        );
       if (roles.length !== roleIds.length)
         throw new BadRequestException('Unknown role');
       if (
@@ -102,6 +110,9 @@ export class AccessService {
           where: {
             id: { not: userId },
             status: 'ACTIVE',
+            ...(this.config.get('STAFF_PORTAL') === true
+              ? { emailVerifiedAt: { not: null } }
+              : {}),
             userRolesByUser: { some: { role: { code: 'ADMIN' } } },
           },
         });
@@ -109,6 +120,20 @@ export class AccessService {
           throw new ForbiddenException(
             'Cannot remove the last active administrator',
           );
+      }
+      if (this.config.get('STAFF_PORTAL') === true) {
+        if (!user.emailVerifiedAt && roles.some((r) => r.code !== 'CUSTOMER'))
+          throw new ForbiddenException(
+            'Tài khoản nhân viên phải xác minh email trước.',
+          );
+        await tx.authSession.updateMany({
+          where: { userId, revokedAt: null },
+          data: { revokedAt: new Date(), revokeReason: 'ROLE_CHANGE' },
+        });
+        await tx.authChallenge.updateMany({
+          where: { userId, consumedAt: null },
+          data: { consumedAt: new Date() },
+        });
       }
       await tx.userRole.deleteMany({ where: { userId } });
       await tx.userRole.createMany({

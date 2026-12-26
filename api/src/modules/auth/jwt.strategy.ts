@@ -1,3 +1,4 @@
+import { sessionAllowed } from './customer-policy.js';
 import { Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PassportStrategy } from '@nestjs/passport';
@@ -8,7 +9,7 @@ import { accountSelect, accountView } from '../accounts/account-view.js';
 export class JwtStrategy extends PassportStrategy(Strategy) {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
-    @Inject(ConfigService) config: ConfigService,
+    @Inject(ConfigService) private readonly config: ConfigService,
   ) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
@@ -39,7 +40,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       session.userId !== payload.sub ||
       session.revokedAt ||
       session.expiresAt <= new Date() ||
-      session.user.status !== 'ACTIVE'
+      session.user.status !== 'ACTIVE' ||
+      !sessionAllowed(this.config, session.user)
     )
       throw new UnauthorizedException();
     const user = accountView(session.user);

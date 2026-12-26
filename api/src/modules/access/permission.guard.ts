@@ -21,6 +21,11 @@ export class PermissionGuard implements CanActivate {
     ]);
     if (!required?.length) return true;
     const user = context.switchToHttp().getRequest<AuthenticatedRequest>().user;
+    if (
+      required.includes('access.manage') &&
+      !user?.roleCodes.includes('ADMIN')
+    )
+      return false;
     return !!user && required.every((code) => user.permissions.includes(code));
   }
 }

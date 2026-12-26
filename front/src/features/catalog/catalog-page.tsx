@@ -1,4 +1,5 @@
 "use client";
+import { CheckoutContent } from "@/src/components/layout/checkout-content";
 import { useCatalog } from "@/src/catalog/catalog-provider";
 import Image from "next/image";
 import Link from "next/link";
@@ -641,7 +642,9 @@ export function CatalogPage({
         <h2>Chọn {category ? title.toLowerCase() : "sản phẩm"} theo nhu cầu</h2>
         <p>
           Đối chiếu ngân sách, thông số và khả năng tương thích trước khi chọn.
-          Giá và tồn kho trong bản trải nghiệm là dữ liệu mẫu.
+          <CheckoutContent cod="Giỏ hàng chưa giữ chỗ trong kho.">
+            Giá và tồn kho trong bản trải nghiệm là dữ liệu mẫu.
+          </CheckoutContent>
         </p>
         <details>
           <summary>Cần lưu ý điều gì khi chọn cấu hình?</summary>
@@ -656,8 +659,10 @@ export function CatalogPage({
         <details>
           <summary>Giao hàng và bảo hành như thế nào?</summary>
           <p>
-            Quy tắc minh họa được ghi tại trang chính sách. Dịch vụ thực tế chưa
-            được thiết lập.
+            <CheckoutContent cod="Kiểm tra phí giao hàng trước khi đặt đơn và xem điều kiện bảo hành của từng sản phẩm.">
+              Quy tắc minh họa được ghi tại trang chính sách. Dịch vụ thực tế
+              chưa được thiết lập.
+            </CheckoutContent>
           </p>
           <Link href="/pages/warranty" className={tw.text_link}>
             Xem thông tin bảo hành →

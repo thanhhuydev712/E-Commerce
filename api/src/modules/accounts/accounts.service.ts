@@ -1,3 +1,4 @@
+import { ConfigService } from '@nestjs/config';
 import {
   BadRequestException,
   ConflictException,
@@ -20,7 +21,10 @@ import type {
 
 @Injectable()
 export class AccountsService {
-  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+  constructor(
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Inject(ConfigService) private readonly config: ConfigService,
+  ) {}
   async profile(id: string) {
     const user = await this.prisma.user.findUnique({
       where: { id },
@@ -30,14 +34,29 @@ export class AccountsService {
     return accountView(user);
   }
   async list(query: ListAccountsDto) {
+    const match = { contains: query.q?.trim(), mode: 'insensitive' as const };
+    const where = {
+      status: query.status,
+      ...(query.q?.trim()
+        ? {
+            OR: [
+              { email: match },
+              { firstName: match },
+              { lastName: match },
+              { phone: match },
+            ],
+          }
+        : {}),
+    };
     const [items, total] = await this.prisma.$transaction([
       this.prisma.user.findMany({
+        where,
         select: accountSelect,
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         skip: (query.page - 1) * query.limit,
         take: query.limit,
       }),
-      this.prisma.user.count(),
+      this.prisma.user.count({ where }),
     ]);
     return {
       items: items.map(accountView),
@@ -249,12 +268,32 @@ export class AccountsService {
           where: {
             id: { not: id },
             status: 'ACTIVE',
+            ...(this.config.get('STAFF_PORTAL') === true
+              ? { emailVerifiedAt: { not: null } }
+              : {}),
             userRolesByUser: { some: { role: { code: 'ADMIN' } } },
           },
         });
         if (!other)
           throw new ConflictException(
             'Cannot disable the last active administrator',
+          );
+      }
+      if (
+        password === undefined &&
+        user.userRolesByUser.some((r) => r.role.code !== 'CUSTOMER')
+      ) {
+        const actor = await tx.user.findFirst({
+          where: {
+            id: actorId,
+            status: 'ACTIVE',
+            userRolesByUser: { some: { role: { code: 'ADMIN' } } },
+          },
+          select: { id: true },
+        });
+        if (!actor)
+          throw new ForbiddenException(
+            'Chỉ quản trị viên được đổi trạng thái nhân viên.',
           );
       }
       const updated = await tx.user.update({

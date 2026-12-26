@@ -30,6 +30,25 @@ const settings = {
   STOREFRONT_URL: 'https://shop.example.test',
 };
 describe('Challenge email delivery', () => {
+  it('delivers both links to customers outside the demo allowlist in accounts mode', async () => {
+    const delivery = new ChallengeDelivery(
+      new ConfigService({
+        ...settings,
+        PREVIEW_READ_ONLY: true,
+        INTERACTIVE_DEMO: false,
+        CUSTOMER_ACCOUNTS_ENABLED: true,
+        PASSWORD_RECOVERY_ENABLED: true,
+      }),
+    );
+    await delivery.send({ ...message, purpose: 'VERIFY_EMAIL' });
+    await delivery.send(message);
+    expect(smtp.sendMail.mock.calls[0][0].text).toContain(
+      '/verify-email#token=',
+    );
+    expect(smtp.sendMail.mock.calls[1][0].text).toContain(
+      '/reset-password#token=',
+    );
+  });
   it('only permits allowlisted reset mail in an explicitly enabled interactive preview', async () => {
     const delivery = new ChallengeDelivery(
       new ConfigService({

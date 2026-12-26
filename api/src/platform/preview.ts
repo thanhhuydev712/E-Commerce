@@ -5,6 +5,9 @@ export function previewBoundary(
   enabled: boolean,
   interactiveDemo = false,
   passwordRecovery = false,
+  customers = false,
+  staff = false,
+  cod = false,
 ): RequestHandler {
   return (request, response, next) => {
     const publicRead =
@@ -33,14 +36,64 @@ export function previewBoundary(
         /^\/api\/v1\/me\/builds\/[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\/?$/.test(
           request.path,
         ));
+    const staffRoute =
+      staff &&
+      (request.path.startsWith('/api/v1/admin/') ||
+        (request.method === 'POST' &&
+          /^\/api\/v1\/auth\/(?:login|session|refresh|logout)\/?$/.test(
+            request.path,
+          )) ||
+        (request.method === 'GET' && /^\/api\/v1\/me\/?$/.test(request.path)) ||
+        (request.method === 'PATCH' && request.path === '/api/v1/me/password'));
+    const accountRoute =
+      customers &&
+      ((request.method === 'POST' &&
+        /^\/api\/v1\/(?:auth\/(?:register|verification\/(?:request|confirm))|me\/(?:addresses|support))\/?$/.test(
+          request.path,
+        )) ||
+        (request.method === 'GET' &&
+          /^\/api\/v1\/me\/(?:sessions|addresses|support)\/?$/.test(
+            request.path,
+          )) ||
+        (request.method === 'PATCH' &&
+          /^\/api\/v1\/me(?:\/password|\/addresses\/[0-9a-fA-F-]{36})?\/?$/.test(
+            request.path,
+          )) ||
+        (request.method === 'DELETE' &&
+          /^\/api\/v1\/me\/(?:sessions|addresses)\/[0-9a-fA-F-]{36}\/?$/.test(
+            request.path,
+          )));
     if (
+      (cod &&
+        customers &&
+        !interactiveDemo &&
+        ((request.method === 'GET' &&
+          /^\/api\/v1\/me\/orders(?:\/[0-9a-fA-F-]{36})?\/?$/.test(
+            request.path,
+          )) ||
+          (request.method === 'POST' &&
+            /^\/api\/v1\/me\/(?:checkout\/quote|orders(?:\/[0-9a-fA-F-]{36}\/cancel)?)\/?$/.test(
+              request.path,
+            )))) ||
+      staffRoute ||
+      accountRoute ||
       !enabled ||
       request.method === 'OPTIONS' ||
       (['GET', 'HEAD'].includes(request.method) && publicRead) ||
-      (interactiveDemo &&
+      ((interactiveDemo || customers) &&
         ((['GET', 'HEAD'].includes(request.method) && demoRead) || demoWrite))
     ) {
       next();
+      return;
+    }
+    if (customers || staff) {
+      response.status(503).json({
+        error: {
+          code: 'FEATURE_DISABLED',
+          message: 'Chức năng này chưa mở.',
+        },
+        meta: { requestId: response.getHeader('X-Request-Id') },
+      });
       return;
     }
     const noSession =

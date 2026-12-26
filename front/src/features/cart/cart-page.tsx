@@ -191,54 +191,64 @@ export function CartPage() {
             </div>
           </div>
           <aside className={tw.panel_summary}>
-            <h2>Tóm tắt đơn hàng</h2>
-            <form
-              className={tw.coupon_form}
-              onSubmit={(e) => {
-                e.preventDefault();
-                shop.notify(
-                  "Mã được chuyển sang checkout để server kiểm tra điều kiện áp dụng.",
-                );
-              }}
-            >
-              <label htmlFor="coupon">
-                <Gift size={16} />
-                Mã ưu đãi
-              </label>
-              <div>
-                <input
-                  id="coupon"
-                  value={coupon}
-                  onChange={(e) => setCoupon(e.target.value)}
-                  placeholder="RIGFORGE5"
-                />
-                <button>Áp dụng</button>
-              </div>
-            </form>
-            <OrderSummary
-              subtotal={String(subtotal)}
-              discount="0"
-              shipping="0"
-              total={String(subtotal)}
-              shippingLabel="Tính ở bước tiếp theo"
-            />
-            {unavailable ? (
-              <p role="alert">
-                Xóa sản phẩm không còn khả dụng để tiếp tục đặt hàng. Tổng trên
-                chỉ gồm sản phẩm còn khả dụng.
-              </p>
+            {shop.customerAccountsEnabled && !shop.codCheckoutEnabled ? (
+              <>
+                <h2>Giỏ hàng của bạn</h2>
+                <p>Tạm tính: {money(String(subtotal))}</p>
+                <p>Cửa hàng chưa nhận đơn hoặc thanh toán.</p>
+              </>
             ) : (
-              <Link
-                className={tw.btn_full}
-                href={`/checkout${coupon.trim() ? "?coupon=" + encodeURIComponent(coupon.trim().toUpperCase()) : ""}`}
-              >
-                Tiến hành đặt hàng <ArrowRight size={17} />
-              </Link>
+              <>
+                <h2>Tóm tắt đơn hàng</h2>
+                <form
+                  className={tw.coupon_form}
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    shop.notify(
+                      "Mã được chuyển sang checkout để server kiểm tra điều kiện áp dụng.",
+                    );
+                  }}
+                >
+                  <label htmlFor="coupon">
+                    <Gift size={16} />
+                    Mã ưu đãi
+                  </label>
+                  <div>
+                    <input
+                      id="coupon"
+                      value={coupon}
+                      onChange={(e) => setCoupon(e.target.value)}
+                      placeholder="RIGFORGE5"
+                    />
+                    <button>Áp dụng</button>
+                  </div>
+                </form>
+                <OrderSummary
+                  subtotal={String(subtotal)}
+                  discount="0"
+                  shipping="0"
+                  total={String(subtotal)}
+                  shippingLabel="Tính ở bước tiếp theo"
+                />
+                {unavailable ? (
+                  <p role="alert">
+                    Xóa sản phẩm không còn khả dụng để tiếp tục đặt hàng. Tổng
+                    trên chỉ gồm sản phẩm còn khả dụng.
+                  </p>
+                ) : (
+                  <Link
+                    className={tw.btn_full}
+                    href={`/checkout${coupon.trim() ? "?coupon=" + encodeURIComponent(coupon.trim().toUpperCase()) : ""}`}
+                  >
+                    Tiến hành đặt hàng <ArrowRight size={17} />
+                  </Link>
+                )}
+                <p className="rf-secure-note flex items-center justify-center text-rf-muted text-rf-caption mt-3.75 mb-0 mx-0 gap-1.5">
+                  <LockKeyhole size={13} />
+                  Giá và ưu đãi được xác nhận tại checkout
+                </p>
+              </>
             )}
-            <p className="rf-secure-note flex items-center justify-center text-rf-muted text-rf-caption mt-3.75 mb-0 mx-0 gap-1.5">
-              <LockKeyhole size={13} />
-              Giá và ưu đãi được xác nhận tại checkout
-            </p>
           </aside>
         </div>
       )}

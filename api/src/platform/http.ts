@@ -127,6 +127,9 @@ export function configureHttp(app: INestApplication) {
       config.get<boolean>('PREVIEW_READ_ONLY', false),
       config.get<boolean>('INTERACTIVE_DEMO', false),
       config.get<boolean>('PASSWORD_RECOVERY_ENABLED', false),
+      config.get<boolean>('CUSTOMER_ACCOUNTS_ENABLED', false),
+      config.get<boolean>('STAFF_PORTAL', false),
+      config.get<boolean>('COD_CHECKOUT_ENABLED', false),
     ),
   );
   app.useGlobalPipes(

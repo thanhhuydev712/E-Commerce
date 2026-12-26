@@ -1,4 +1,5 @@
 "use client";
+import { CheckoutContent } from "@/src/components/layout/checkout-content";
 import { money } from "@/src/catalog/model";
 
 // Utility Tailwind v4; marker rf-* chỉ phục vụ trạng thái, selector và kiểm thử.
@@ -46,7 +47,11 @@ export function OrderSummary({
         <dt>Tổng cộng</dt>
         <dd>{money(total)}</dd>
       </div>
-      <small>Giá demo · Không phát sinh giao dịch thật</small>
+      <small>
+        <CheckoutContent cod="Thanh toán khi nhận hàng (COD)">
+          Giá demo · Không phát sinh giao dịch thật
+        </CheckoutContent>
+      </small>
     </dl>
   );
 }

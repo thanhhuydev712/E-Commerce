@@ -19,6 +19,7 @@ import { CommerceModule } from './modules/commerce/commerce.module.js';
     ConfigModule.forRoot({
       isGlobal: true,
       envFilePath: '.env',
+      ignoreEnvFile: process.env.NODE_ENV === 'test',
       validate: validateEnvironment,
     }),
     PrismaModule,

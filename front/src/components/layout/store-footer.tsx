@@ -1,4 +1,5 @@
-﻿import Link from "next/link";
+﻿import { CheckoutContent, CommerceOnlyLink } from "./checkout-content";
+import Link from "next/link";
 import { ArrowUpRight, Plus } from "lucide-react";
 import { BrandLogo } from "@/src/components/storefront/brand-logo";
 
@@ -60,11 +61,22 @@ const columns = [
 function FooterLinks({ links }: { links: string[][] }) {
   return (
     <ul className={tw.links}>
-      {links.map(([label, href]) => (
-        <li key={href}>
-          <Link href={href}>{label}</Link>
-        </li>
-      ))}
+      {links.map(([label, href]) => {
+        const item = (
+          <li key={href}>
+            <Link href={href}>{label}</Link>
+          </li>
+        );
+        if (href === "/showrooms")
+          return <CheckoutContent key={href}>{item}</CheckoutContent>;
+        return href.startsWith("/account/") || href === "/warranty" ? (
+          <CommerceOnlyLink href={href} key={href}>
+            {item}
+          </CommerceOnlyLink>
+        ) : (
+          item
+        );
+      })}
     </ul>
   );
 }
@@ -112,8 +124,16 @@ export function StoreFooter() {
       <div className={tw.bottom}>
         <p className="shrink-0">© 2026 RIGFORCE STORE</p>
         <p className="max-w-[75ch] min-[769px]:text-right">
-          Bản demo học tập · Giá, ưu đãi và chính sách là dữ liệu minh họa.
-          Không phát sinh giao dịch thật.
+          <CheckoutContent
+            cod={
+              <Link href="/account/orders">
+                Theo dõi đơn hàng và vận chuyển
+              </Link>
+            }
+          >
+            Bản demo học tập · Giá, ưu đãi và chính sách là dữ liệu minh họa.
+            Không phát sinh giao dịch thật.
+          </CheckoutContent>
         </p>
       </div>
     </footer>

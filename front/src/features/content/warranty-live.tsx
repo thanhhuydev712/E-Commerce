@@ -15,6 +15,8 @@ export function WarrantyPage() {
     [serial, setSerial] = useState(""),
     [units, setUnits] = useState<Unit[] | null>(null),
     [error, setError] = useState("");
+  if (shop.customerAccountsEnabled)
+    return <p>Tra cứu bảo hành chưa được mở.</p>;
   if (!shop.ready) return <p role="status">Đang khôi phục tài khoản…</p>;
   if (!shop.user)
     return (

@@ -1,4 +1,5 @@
 "use client";
+import { useShop } from "@/src/providers/shop-provider";
 import { useCatalog } from "@/src/catalog/catalog-provider";
 import Link from "next/link";
 import Image from "next/image";
@@ -143,6 +144,7 @@ export function ArticlesPage({ slug }: { slug?: string }) {
 }
 
 export function SupportPage() {
+  const { customerAccountsEnabled, codCheckoutEnabled } = useShop();
   return (
     <>
       <Breadcrumb current="Trung tâm hỗ trợ" />
@@ -152,33 +154,47 @@ export function SupportPage() {
             ĐỒNG HÀNH CÙNG BẠN
           </span>
           <h1>Bạn cần hỗ trợ điều gì?</h1>
-          <p>Thông tin hướng dẫn cho bản trải nghiệm Rigforge.</p>
+          <p>
+            {codCheckoutEnabled
+              ? "Theo dõi đơn hàng và liên hệ cửa hàng trong tài khoản của bạn."
+              : "Thông tin hướng dẫn cho bản trải nghiệm Rigforge."}
+          </p>
         </div>
       </div>
-      <div className={tw.account_stats}>
-        <Link href="/account/orders">
-          <LifeBuoy />
-          <strong>01</strong>
-          <span>Tra cứu đơn hàng</span>
+      {customerAccountsEnabled && (
+        <Link className={tw.text_link} href="/account/support">
+          Gửi yêu cầu và xem phản hồi hỗ trợ
         </Link>
-        <Link href="/account/warranties">
-          <LifeBuoy />
-          <strong>02</strong>
-          <span>Yêu cầu bảo hành</span>
-        </Link>
-        <Link href="/account/support/new">
-          <LifeBuoy />
-          <strong>03</strong>
-          <span>Tạo yêu cầu hỗ trợ</span>
-        </Link>
-      </div>
+      )}
+      {!customerAccountsEnabled && (
+        <div className={tw.account_stats}>
+          <Link href="/account/orders">
+            <LifeBuoy />
+            <strong>01</strong>
+            <span>Tra cứu đơn hàng</span>
+          </Link>
+          <Link href="/account/warranties">
+            <LifeBuoy />
+            <strong>02</strong>
+            <span>Yêu cầu bảo hành</span>
+          </Link>
+          <Link href="/account/support/new">
+            <LifeBuoy />
+            <strong>03</strong>
+            <span>Tạo yêu cầu hỗ trợ</span>
+          </Link>
+        </div>
+      )}
       <section className={tw.panel}>
         <h2>Câu hỏi thường gặp</h2>
         {[
           {
             question: "Trang này có bán hàng và thu tiền thật không?",
-            answer:
-              "Đây là môi trường development. Đơn COD được lưu trên server; chưa có thu tiền hay giao hàng thật.",
+            answer: codCheckoutEnabled
+              ? "Bạn có thể đặt hàng COD và thanh toán khi nhận hàng. Vào Đơn hàng của tôi để xem vận đơn."
+              : customerAccountsEnabled
+                ? "Bạn có thể lưu cấu hình PC và thêm sản phẩm vào giỏ. Cửa hàng chưa nhận đơn hoặc thanh toán."
+                : "Đây là môi trường development. Đơn COD được lưu trên server; chưa có thu tiền hay giao hàng thật.",
           },
           {
             question: "Tôi có thể lưu cấu hình PC ở đâu?",

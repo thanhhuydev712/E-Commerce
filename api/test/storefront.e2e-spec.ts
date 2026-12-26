@@ -302,6 +302,230 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
       ).toBe(BigInt(order.body.data.total));
       await me('post', `orders/${order.body.data.id}/cancel`).expect(200);
     });
+    let manager = '';
+    const admin = (path: string) =>
+      http()
+        .get('/api/v1/admin/store/' + path)
+        .set('Authorization', 'Bearer ' + manager);
+    const change = (
+      id: string,
+      action: string,
+      version: number,
+      extra: Record<string, string> = {},
+      auth = manager,
+    ) =>
+      http()
+        .post(
+          '/api/v1/admin/store/orders/' +
+            id +
+            (action === 'SETTLE' ? '/settle' : '/fulfill'),
+        )
+        .set('Authorization', 'Bearer ' + auth)
+        .send({
+          version,
+          ...(action === 'SETTLE' ? {} : { action }),
+          ...extra,
+        });
+    const placeCod = async () => {
+      await me('put', 'cart')
+        .send({ lines: [{ variantId, quantity: 1 }] })
+        .expect(200);
+      const quote = await me('post', 'checkout/quote')
+        .send({
+          customer: 'Buyer',
+          address: 'Fixture address',
+          phone: '0900000000',
+          express: true,
+        })
+        .expect(201);
+      const order = await me('post', 'orders')
+        .set('Idempotency-Key', randomUUID())
+        .send({ method: 'COD', quoteId: quote.body.data.id })
+        .expect(201);
+      return order.body.data as { id: string; total: string };
+    };
+    const stock = () =>
+      prisma.inventoryBalance.findFirstOrThrow({ where: { variantId } });
+    const waybill = { carrierCode: 'TEST', trackingNumber: 'TRK-001' };
+    const reason = { reason: 'Internal test explanation' };
+    it('rejects customer fulfillment and serializes packing against customer cancellation', async () => {
+      const buyer = await prisma.user.findUniqueOrThrow({
+        where: { email: 'buyer@storefront.test' },
+      });
+      await prisma.user.create({
+        data: {
+          email: 'manager@storefront.test',
+          status: 'ACTIVE',
+          passwordHash: buyer.passwordHash,
+          emailVerifiedAt: new Date(),
+          userRolesByUser: { create: { role: { connect: { code: 'ADMIN' } } } },
+        },
+      });
+      const login = await http()
+        .post('/api/v1/auth/login')
+        .set('Origin', 'http://localhost:3000')
+        .send({
+          email: 'manager@storefront.test',
+          password: 'IntegrationPassword-2026!',
+        })
+        .expect(200);
+      manager = login.body.data.accessToken;
+      const before = await stock();
+      const { id } = await placeCod();
+      await change(id, 'PACK', 0, {}, token).expect(403);
+      const [pack, cancel] = await Promise.all([
+        change(id, 'PACK', 0),
+        me('post', 'orders/' + id + '/cancel'),
+      ]);
+      expect([pack.status, cancel.status]).toEqual(
+        pack.status === 201 ? [201, 409] : [409, 200],
+      );
+      if (pack.status === 201)
+        await change(id, 'CANCEL', 1, reason).expect(201);
+      expect(await stock()).toMatchObject({
+        onHand: before.onHand,
+        reserved: before.reserved,
+      });
+      expect(
+        await prisma.inventoryMovement.count({
+          where: { sourceId: id, kind: 'RELEASE' },
+        }),
+      ).toBe(1);
+    });
+    it('ships once, retries without decrementing twice, and restocks only a confirmed physical return', async () => {
+      const before = await stock();
+      const { id } = await placeCod();
+      await change(id, 'SHIP', 0, waybill).expect(409);
+      await change(id, 'PACK', 0).expect(201);
+      await me('post', 'orders/' + id + '/cancel').expect(409);
+      await change(id, 'SHIP', 1).expect(400);
+      const outcomes = await Promise.all(
+        [1, 2].map(() => change(id, 'SHIP', 1, waybill)),
+      );
+      expect(outcomes.map((o) => o.status).sort((a, b) => a - b)).toEqual([
+        201, 409,
+      ]);
+      await change(id, 'CANCEL', 2, reason).expect(409);
+      await change(id, 'FAIL', 2, reason).expect(201);
+      await change(id, 'RETRY', 3).expect(201);
+      await change(id, 'FAIL', 4, reason).expect(201);
+      expect(await stock()).toMatchObject({
+        onHand: before.onHand - 1,
+        reserved: before.reserved,
+      });
+      await change(id, 'RETURN', 5, reason).expect(201);
+      await change(id, 'RETURN', 5, reason).expect(409);
+      expect(await stock()).toMatchObject({
+        onHand: before.onHand,
+        reserved: before.reserved,
+      });
+      const history = await admin(
+        'balances/' + before.id + '/movements',
+      ).expect(200);
+      expect(
+        history.body.data.slice(0, 3).map((m: { kind: string }) => m.kind),
+      ).toEqual(['RETURN', 'SHIP', 'RESERVE']);
+      const view = await me('get', 'orders/' + id).expect(200);
+      expect(view.body.data.shipment.status).toBe('RETURNED');
+      expect(view.text).not.toContain(reason.reason);
+      expect(view.body.data.backendStatus).toBe('CANCELLED');
+    });
+    it('rolls back duplicate tracking, validates COD collection and reconciles the full amount only once', async () => {
+      const { id, total: amount } = await placeCod();
+      await change(id, 'PACK', 0).expect(201);
+      const before = await stock();
+      await change(id, 'SHIP', 1, waybill).expect(409);
+      expect(await stock()).toEqual(before);
+      await change(id, 'SHIP', 1, {
+        ...waybill,
+        trackingNumber: 'TRK-002',
+      }).expect(201);
+      const reference = 'BANK-001';
+      await change(id, 'SETTLE', 2, { reference, amount }).expect(409);
+      await change(id, 'DELIVER', 2, { amount: '1' }).expect(409);
+      await change(id, 'DELIVER', 2, { amount }).expect(201);
+      await me('post', 'orders/' + id + '/cancel').expect(409);
+      expect(
+        (await admin('overview').expect(200)).body.data.pendingCod,
+      ).toMatchObject({ count: 1, amount });
+      const pending = await admin('orders?stage=AWAITING_COD&q=trk-002').expect(
+        200,
+      );
+      expect(pending.body.data.total).toBe(1);
+      const detail = await admin('orders/' + id).expect(200);
+      expect(detail.body.data).toMatchObject({
+        method: 'COD',
+        express: true,
+        version: 3,
+        payment: { status: 'PENDING', capturedAmount: '0' },
+      });
+      await change(id, 'SETTLE', 3, { reference, amount: '1' }).expect(409);
+      const outcomes = await Promise.all(
+        [1, 2].map(() => change(id, 'SETTLE', 3, { reference, amount })),
+      );
+      expect(outcomes.map((o) => o.status).sort((a, b) => a - b)).toEqual([
+        201, 409,
+      ]);
+      expect((await admin('orders/' + id).expect(200)).body.data).toMatchObject(
+        {
+          status: 'COMPLETED',
+          settlementReference: reference,
+          payment: { status: 'PAID', capturedAmount: amount },
+        },
+      );
+      expect(
+        await prisma.paymentTransaction.count({
+          where: { externalId: reference },
+        }),
+      ).toBe(1);
+      const view = await me('get', 'orders/' + id).expect(200);
+      expect(view.body.data.payment).toBe('paid');
+      expect(view.text).not.toContain(reference);
+    });
+    it('protects rates from stale edits and pauses new COD without hiding existing orders', async () => {
+      const rates = async () => (await admin('shipping').expect(200)).body.data;
+      const save = (data: object) =>
+        http()
+          .patch('/api/v1/admin/store/shipping')
+          .set('Authorization', 'Bearer ' + manager)
+          .send(data);
+      const previous = await rates();
+      await save({ ...previous, express: '0' }).expect(400);
+      await me('put', 'cart')
+        .send({ lines: [{ variantId, quantity: 1 }] })
+        .expect(200);
+      const quote = () =>
+        me('post', 'checkout/quote').send({
+          customer: 'Buyer',
+          address: 'Địa chỉ giao hàng',
+          phone: '0900000000',
+        });
+      const quoted = await quote().expect(201);
+      await save({ ...previous, paused: true }).expect(200);
+      await save(previous).expect(409);
+      await quote().expect(409);
+      await me('post', 'orders')
+        .set('Idempotency-Key', randomUUID())
+        .send({ quoteId: quoted.body.data.id, method: 'COD' })
+        .expect(409);
+      await me('get', 'orders').expect(200);
+      await save({
+        ...(await rates()),
+        paused: false,
+        standard: '31000',
+      }).expect(200);
+      expect((await quote().expect(201)).body.data.shipping).toBe('31000');
+      await me('post', 'orders')
+        .set('Idempotency-Key', randomUUID())
+        .send({ quoteId: quoted.body.data.id, method: 'COD' })
+        .expect(409);
+      await save({ ...previous, updatedAt: (await rates()).updatedAt }).expect(
+        200,
+      );
+      await me('put', 'cart')
+        .send({ lines: [{ variantId, quantity: 0 }] })
+        .expect(200);
+    });
     it('serializes competing customers for the last unit and rejects a stale price quote', async () => {
       const balance = await prisma.inventoryBalance.findFirstOrThrow({
         where: { variantId },
@@ -370,6 +594,46 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
           })
         ).reserved,
       ).toBe(1);
+    });
+    it('rejects a split COD parcel and chooses a single warehouse that covers the order', async () => {
+      const balances = [];
+      for (const code of ['TEST_A', 'TEST_B']) {
+        const wh = await prisma.warehouse.create({
+          data: { code, name: code, addressSnapshot: {}, status: 'ACTIVE' },
+        });
+        balances.push(
+          await prisma.inventoryBalance.create({
+            data: { warehouseId: wh.id, variantId, onHand: 1 },
+          }),
+        );
+      }
+      await me('put', 'cart')
+        .send({ lines: [{ variantId, quantity: 2 }] })
+        .expect(200);
+      const quote = () =>
+        me('post', 'checkout/quote').send({
+          customer: 'Test Buyer',
+          phone: '0900000000',
+          address: 'Fixture address',
+        });
+      await quote().expect(409);
+      await prisma.inventoryBalance.update({
+        where: { id: balances[1].id },
+        data: { onHand: 2 },
+      });
+      const ok = await quote().expect(201);
+      const result = await me('post', 'orders')
+        .set('Idempotency-Key', randomUUID())
+        .send({ method: 'COD', quoteId: ok.body.data.id })
+        .expect(201);
+      const holds = await prisma.stockReservation.findMany({
+        where: { orderItem: { orderId: result.body.data.id } },
+      });
+      expect(holds).toHaveLength(1);
+      expect(holds[0]).toMatchObject({
+        balanceId: balances[1].id,
+        quantity: 2,
+      });
     });
   },
 );

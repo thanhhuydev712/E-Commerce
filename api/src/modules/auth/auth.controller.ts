@@ -25,7 +25,7 @@ import {
   RegisterDto,
   LoginDto,
   EmailDto,
-  ChallengeTokenDto,
+  VerifyEmailDto,
   ResetPasswordDto,
 } from './auth.dto.js';
 import {
@@ -59,7 +59,7 @@ export class AuthController {
     const { refreshToken: _token, expiresAt: _expiry, ...data } = result;
     return data;
   }
-  @ApiData(AuthResponseDto, 201)
+  @ApiData(AuthResponseDto, 201, false, MessageDto)
   @Post('register')
   @UseGuards(AuthOriginGuard)
   @Throttle({ default: { limit: 10, ttl: 60000 } })
@@ -67,7 +67,8 @@ export class AuthController {
     @Body() dto: RegisterDto,
     @Res({ passthrough: true }) response: Response,
   ) {
-    return this.respond(response, await this.auth.register(dto));
+    const result = await this.auth.register(dto, this.recovery);
+    return 'message' in result ? result : this.respond(response, result);
   }
   @ApiData(AuthResponseDto, 200)
   @Post('login')
@@ -159,13 +160,20 @@ export class AuthController {
   @UseGuards(AuthOriginGuard)
   @Throttle({ default: { limit: 3, ttl: 60000 } })
   requestVerification(@Body() dto: EmailDto) {
+    if (this.config.get('CUSTOMER_ACCOUNTS_ENABLED') === true)
+      return this.recovery.request(dto.email, 'VERIFY_EMAIL');
     return this.auth.issueChallenge(dto.email, 'VERIFY_EMAIL');
   }
   @ApiData(MessageDto, 200)
   @Post('verification/confirm')
   @HttpCode(200)
   @UseGuards(AuthOriginGuard)
-  verify(@Body() dto: ChallengeTokenDto) {
-    return this.auth.consumeChallenge(dto.token, 'VERIFY_EMAIL');
+  verify(@Body() dto: VerifyEmailDto) {
+    return this.auth.consumeChallenge(
+      dto.token,
+      'VERIFY_EMAIL',
+      undefined,
+      dto.password,
+    );
   }
 }

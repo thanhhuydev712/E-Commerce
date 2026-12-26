@@ -2,6 +2,7 @@ import { Suspense, type ReactNode } from "react";
 import { StoreHeader } from "./store-header";
 import { StoreFooter } from "./store-footer";
 import { StoreQuickNav } from "./store-quick-nav";
+import { CheckoutContent } from "./checkout-content";
 import { ShowroomSection } from "@/src/features/landing/components/showroom-section";
 import Link from "next/link";
 import { BrandLogo } from "@/src/components/storefront";
@@ -55,7 +56,9 @@ export function StoreLayout({ children }: { children: ReactNode }) {
             <Link href="/support">Liên hệ</Link>
             <Link href="/pages/installments">Trả góp</Link>
           </nav>
-          <span>RIGFORGE · BẢN TRẢI NGHIỆM</span>
+          <CheckoutContent>
+            <span>RIGFORGE · BẢN TRẢI NGHIỆM</span>
+          </CheckoutContent>
         </div>
       </div>
       <main
@@ -64,15 +67,17 @@ export function StoreLayout({ children }: { children: ReactNode }) {
       >
         {children}
       </main>
-      <Suspense fallback={null}>
-        <WelcomePromotion />
-      </Suspense>
-      {/* Clip nền showroom 100vw trong bề rộng trang, kể cả khi scrollbar chiếm chỗ. */}
-      <div className="rf-showroom-shell overflow-x-clip">
-        <div className="rf-container rf-common-showrooms max-w-[var(--rf-content)] w-full mt-8.75 px-[var(--rf-content-gutter)] mx-auto max-[768px]:px-4 print:p-0">
-          <ShowroomSection />
+      <CheckoutContent>
+        <Suspense fallback={null}>
+          <WelcomePromotion />
+        </Suspense>
+        {/* Clip nền showroom 100vw trong bề rộng trang, kể cả khi scrollbar chiếm chỗ. */}
+        <div className="rf-showroom-shell overflow-x-clip">
+          <div className="rf-container rf-common-showrooms max-w-[var(--rf-content)] w-full mt-8.75 px-[var(--rf-content-gutter)] mx-auto max-[768px]:px-4 print:p-0">
+            <ShowroomSection />
+          </div>
         </div>
-      </div>
+      </CheckoutContent>
       <StoreFooter />
       <StoreQuickNav />
     </div>

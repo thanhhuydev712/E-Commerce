@@ -7,6 +7,81 @@ const valid = {
   JWT_REFRESH_SECRET: 'b'.repeat(48),
 };
 describe('API environment and response contract', () => {
+  it('isolates staff login from every public account mode', () => {
+    const config = {
+      ...valid,
+      PREVIEW_READ_ONLY: true,
+      STAFF_PORTAL: true,
+      NODE_ENV: 'production',
+      DATABASE_TLS_REQUIRED: true,
+      DATABASE_URL:
+        valid.DATABASE_URL +
+        '?sslmode=verify-full&sslrootcert=/run/certs/ca.pem',
+      ALLOWED_ORIGINS: 'https://staff.example.test',
+    };
+    expect(validateEnvironment(config).STAFF_PORTAL).toBe(true);
+    for (const change of [
+      { INTERACTIVE_DEMO: true },
+      { CUSTOMER_ACCOUNTS_ENABLED: true },
+      { PASSWORD_RECOVERY_ENABLED: true },
+      { PREVIEW_READ_ONLY: false },
+      { DATABASE_TLS_REQUIRED: false },
+    ]) {
+      expect(() => validateEnvironment({ ...config, ...change })).toThrow();
+    }
+  });
+  it('isolates production customer accounts from demo and unrestricted checkout', () => {
+    const accounts = {
+      ...valid,
+      NODE_ENV: 'production',
+      ALLOWED_ORIGINS: 'https://shop.example.test',
+      PREVIEW_READ_ONLY: 'true',
+      CUSTOMER_ACCOUNTS_ENABLED: 'true',
+      PASSWORD_RECOVERY_ENABLED: 'true',
+      CHALLENGE_DELIVERY: 'smtp',
+      SMTP_HOST: 'smtp.example.test',
+      SMTP_USER: 'fixture',
+      SMTP_PASSWORD: 'fixture',
+      SMTP_FROM: 'shop@example.test',
+      DATABASE_TLS_REQUIRED: 'true',
+      DATABASE_URL:
+        valid.DATABASE_URL +
+        '?sslmode=verify-full&sslrootcert=/run/certs/ca.pem',
+    };
+    expect(
+      validateEnvironment({ ...accounts, COD_CHECKOUT_ENABLED: 'true' })
+        .COD_CHECKOUT_ENABLED,
+    ).toBe(true);
+    expect(() =>
+      validateEnvironment({ ...valid, COD_CHECKOUT_ENABLED: true }),
+    ).toThrow();
+    expect(validateEnvironment(accounts)).toMatchObject({
+      COD_CHECKOUT_ENABLED: false,
+      CUSTOMER_ACCOUNTS_ENABLED: true,
+      INTERACTIVE_DEMO: false,
+    });
+    for (const invalid of [
+      { INTERACTIVE_DEMO: true },
+      { PREVIEW_READ_ONLY: false },
+      { PASSWORD_RECOVERY_ENABLED: false },
+      { CHALLENGE_DELIVERY: 'memory' },
+      { CHALLENGE_DELIVERY: 'disabled' },
+      { DATABASE_TLS_REQUIRED: false },
+      { PASSWORD_RECOVERY_ALLOWED_EMAILS: 'demo@example.test' },
+      { NODE_ENV: 'development' },
+      { STRIPE_SECRET_KEY: 'sk_test_fixture' },
+    ])
+      expect(() => validateEnvironment({ ...accounts, ...invalid })).toThrow();
+  });
+  it('fails closed if production loses its route boundary', () => {
+    expect(() =>
+      validateEnvironment({
+        ...valid,
+        NODE_ENV: 'production',
+        ALLOWED_ORIGINS: 'https://shop.example.test',
+      }),
+    ).toThrow('Production requires PREVIEW_READ_ONLY');
+  });
   it('requires explicit interactive SMTP recovery with at most five allowed addresses and a matching sender', () => {
     const recovery = {
       ...valid,
@@ -113,6 +188,7 @@ describe('API environment and response contract', () => {
         ...valid,
         NODE_ENV: 'production',
         ALLOWED_ORIGINS: 'https://shop.example.test',
+        PREVIEW_READ_ONLY: true,
       }).CHALLENGE_DELIVERY,
     ).toBe('disabled');
     expect(() =>

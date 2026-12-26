@@ -1,3 +1,4 @@
+import { Throttle } from '@nestjs/throttler';
 import {
   Body,
   Controller,
@@ -134,10 +135,9 @@ export class CommerceController {
   @Get('support') tickets(@CurrentUser() user: Principal) {
     return this.commerce.tickets(user.id);
   }
-  @Post('support') support(
-    @CurrentUser() user: Principal,
-    @Body() dto: SupportDto,
-  ) {
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @Post('support')
+  support(@CurrentUser() user: Principal, @Body() dto: SupportDto) {
     return this.commerce.support(user.id, dto);
   }
   @Get('notifications') notifications(@CurrentUser() user: Principal) {

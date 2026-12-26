@@ -1,0 +1,23 @@
+# Explicit overlay for customer accounts only. Never applied by the demo pipeline.
+name: rigforce-production-accounts
+x-customer-flags: &customer-flags
+  PREVIEW_READ_ONLY: "true"
+  CUSTOMER_ACCOUNTS_ENABLED: "true"
+  INTERACTIVE_DEMO: "false"
+  PASSWORD_RECOVERY_ENABLED: "true"
+
+services:
+  migrate:
+    env_file: !override
+      - path: ${SHARED_DIR:?Set production directory}/production-migration.env
+        format: raw
+  api:
+    env_file: !override
+      - path: ${SHARED_DIR:?Set production directory}/production-runtime.env
+        format: raw
+    environment:
+      <<: *customer-flags
+      CHALLENGE_DELIVERY: smtp
+  front:
+    environment:
+      <<: *customer-flags

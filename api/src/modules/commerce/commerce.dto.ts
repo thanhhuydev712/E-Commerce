@@ -36,8 +36,16 @@ export class QuoteDto {
   @MinLength(2)
   @MaxLength(200)
   customer: string;
-  @ApiProperty() @IsString() @MinLength(5) @MaxLength(500) address: string;
-  @ApiProperty() @Matches(/^[+0-9 ()-]{8,32}$/) phone: string;
+  @ApiProperty()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @MinLength(5)
+  @MaxLength(300)
+  address: string;
+  @ApiProperty()
+  @MaxLength(32)
+  @Matches(/^\+?(?:[ ()-]*[0-9]){8,15}$/)
+  phone: string;
   @ApiPropertyOptional()
   @ValidateIf((_object, value) => value !== undefined)
   @IsBoolean()

@@ -1,4 +1,5 @@
 "use client";
+import { CheckoutContent } from "@/src/components/layout/checkout-content";
 import { useState } from "react";
 import { useCatalog } from "@/src/catalog/catalog-provider";
 import Link from "next/link";
@@ -219,7 +220,11 @@ export function ComparePage() {
             CHỌN ĐÚNG NHU CẦU
           </span>
           <h1>So sánh sản phẩm</h1>
-          <p>Tối đa 4 sản phẩm · Thông số và giá minh họa</p>
+          <p>
+            <CheckoutContent cod="Tối đa 4 sản phẩm">
+              Tối đa 4 sản phẩm · Thông số và giá minh họa
+            </CheckoutContent>
+          </p>
         </div>
         {list.length > 0 && list.length < 4 && (
           <Link href="/products" className={`${tw.text_link} min-h-11`}>

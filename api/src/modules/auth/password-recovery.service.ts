@@ -1,3 +1,5 @@
+import { customerRoles, isCustomer } from './customer-policy.js';
+import type { DbTransaction } from '../../common/database.js';
 import {
   Inject,
   Injectable,
@@ -25,6 +27,7 @@ import {
 } from './challenge-delivery.js';
 
 type Payload = {
+  purpose?: ChallengeMessage['purpose'];
   email: string;
   token?: string;
   challengeId?: string;
@@ -102,20 +105,24 @@ export class PasswordRecoveryService implements OnModuleInit, OnModuleDestroy {
     await this.task;
   }
 
-  async request(email: string) {
+  async request(
+    email: string,
+    purpose: ChallengeMessage['purpose'] = 'RESET_PASSWORD',
+    transaction?: DbTransaction,
+  ) {
     if (!this.enabled)
       throw new ServiceUnavailableException({
         code: 'PASSWORD_RECOVERY_DISABLED',
         message: 'Password recovery is disabled',
       });
-    this.delivery.assertAvailable('RESET_PASSWORD');
+    this.delivery.assertAvailable(purpose);
     const normalized = email.trim().toLowerCase();
     const recipientHash = createHmac('sha256', this.key)
-      .update(normalized)
+      .update(purpose === 'VERIFY_EMAIL' ? 'verify:' + normalized : normalized)
       .digest('hex');
     // No account lookup or SMTP on the HTTP path. Every valid address follows
     // the same queue/cooldown path, independent of account existence/status.
-    await this.prisma.$transaction(async (tx) => {
+    const enqueue = async (tx: DbTransaction) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${recipientHash},20261121))`;
       const now = new Date();
       const recent = await tx.authRecoveryRequest.findFirst({
@@ -142,11 +149,13 @@ export class PasswordRecoveryService implements OnModuleInit, OnModuleDestroy {
         data: {
           id,
           recipientHash,
-          payloadCiphertext: this.encrypt(id, { email: normalized }),
+          payloadCiphertext: this.encrypt(id, { email: normalized, purpose }),
           expiresAt: new Date(now.getTime() + ttl),
         },
       });
-    });
+    };
+    if (transaction) await enqueue(transaction);
+    else await this.prisma.$transaction(enqueue);
     return { ...response };
   }
 
@@ -261,20 +270,30 @@ export class PasswordRecoveryService implements OnModuleInit, OnModuleDestroy {
       };
       if (row.expiresAt <= new Date()) return ignore();
       const payload = this.decrypt(id, row.payloadCiphertext);
-      const allowed = this.config
-        .getOrThrow<string>('PASSWORD_RECOVERY_ALLOWED_EMAILS')
-        .split(',');
-      if (!allowed.includes(payload.email)) return ignore();
+      const purpose = payload.purpose ?? 'RESET_PASSWORD';
+      const customers = this.config.get('CUSTOMER_ACCOUNTS_ENABLED') === true;
+      if (!customers) {
+        const allowed = this.config
+          .getOrThrow<string>('PASSWORD_RECOVERY_ALLOWED_EMAILS')
+          .split(',');
+        if (purpose !== 'RESET_PASSWORD' || !allowed.includes(payload.email))
+          return ignore();
+      }
       const user = await tx.user.findUnique({
         where: { email: payload.email },
       });
       if (!user || user.status !== 'ACTIVE') return ignore();
       await lockUser(tx, this.prisma.schema, user.id);
-      const current = await tx.user.findUnique({ where: { id: user.id } });
+      const current = await tx.user.findUnique({
+        where: { id: user.id },
+        include: customerRoles,
+      });
       if (
         !current ||
         current.status !== 'ACTIVE' ||
-        current.email !== payload.email
+        current.email !== payload.email ||
+        (customers && !isCustomer(current)) ||
+        (purpose === 'VERIFY_EMAIL' && current.emailVerifiedAt)
       )
         return ignore();
       if (payload.token && payload.challengeId) {
@@ -284,7 +303,7 @@ export class PasswordRecoveryService implements OnModuleInit, OnModuleDestroy {
         if (
           !challenge ||
           challenge.userId !== user.id ||
-          challenge.purpose !== 'RESET_PASSWORD' ||
+          challenge.purpose !== purpose ||
           challenge.consumedAt ||
           challenge.expiresAt <= new Date() ||
           challenge.tokenHash !== tokenHash(payload.token)
@@ -293,21 +312,21 @@ export class PasswordRecoveryService implements OnModuleInit, OnModuleDestroy {
         return {
           email: payload.email,
           token: payload.token,
-          purpose: 'RESET_PASSWORD',
+          purpose,
           expiresAt: challenge.expiresAt,
         };
       }
       const token = randomBytes(32).toString('base64url'),
         challengeId = randomUUID();
       await tx.authChallenge.updateMany({
-        where: { userId: user.id, purpose: 'RESET_PASSWORD', consumedAt: null },
+        where: { userId: user.id, purpose, consumedAt: null },
         data: { consumedAt: new Date() },
       });
       await tx.authChallenge.create({
         data: {
           id: challengeId,
           userId: user.id,
-          purpose: 'RESET_PASSWORD',
+          purpose,
           tokenHash: tokenHash(token),
           expiresAt: row.expiresAt,
         },
@@ -325,7 +344,7 @@ export class PasswordRecoveryService implements OnModuleInit, OnModuleDestroy {
       return {
         email: payload.email,
         token,
-        purpose: 'RESET_PASSWORD',
+        purpose,
         expiresAt: row.expiresAt,
       };
     });

@@ -1,5 +1,23 @@
 # Hiện trạng dự án
 
+## Giai đoạn 3 — đơn hàng, kho và COD, 26/12/2026
+
+- [Quy trình vận hành, phân quyền, bật và dừng nhận đơn](COD_OPERATIONS.md). Mặc định bản triển khai không nhận đơn. Chỉ thêm compose.cod.yaml vào bản khách hàng riêng. Giữ PREVIEW_READ_ONLY. Không đổi demo, AWS hoặc DB đang dùng.
+- Một kho, một kiện và một mã vận đơn cho toàn bộ đơn COD. Kiểm tra lại báo giá và tồn, đóng gói, in phiếu, xuất kho, giao lại, nhận hoàn nguyên vẹn, ghi nhận thu hộ rồi đối soát. Có quản lý biểu phí, tạm dừng nhận đơn mới, nhập kho, cách ly hàng, mở bán lại, tra lịch sử theo SKU và kho. Seed hiện có 20 quyền, chưa chạy trên DB hiện hữu. Dùng schema v2 sẵn có.
+- API và Next build, lint, format frontend qua. 77 kiểm thử đơn vị và 62 ca trên 6 nhóm PostgreSQL tạm qua. Chrome với Next production, Nest test và PostgreSQL riêng đã đặt COD ở 390 px, đổi phí mà không đổi tổng đơn cũ, đóng gói, kiểm tra giao diện in, xuất kho, ghi nhận thu hộ, đối soát và xem hành trình. 4 kiểm thử quản trị với API giả lập cũng qua. Đã kiểm tra Compose bằng biến giả. Còn cảnh báo pg khi có truy vấn đồng thời trên một client.
+- Chưa chạy container, chưa nghiệm thu HTTPS, quyền DB thực, dữ liệu bán hàng, hoạt động bên hãng hay chuyển tiền. Hãng vận chuyển và kế toán cập nhật thủ công. Chưa tự động tính giá theo địa chỉ, quản lý serial, xử lý đơn nhiều kiện, trả một phần, hoàn tiền hoặc giải quyết chênh lệch đối soát.
+
+## Giai đoạn 2 — quản trị, 26/12/2026
+
+- Cổng /admin tách khỏi giao diện bán hàng. [Phạm vi và cấu hình](STAFF_PORTAL.md), [ảnh trên DB thử](verification/2026-12-26-staff-preview.png), [các khoảng trống khi mở bán](STORE_GAPS_PHASE_2.md). 17 quyền trong seed. Có thêm xem xét đánh giá, trả lời hỗ trợ và cho phép khách có tài khoản gửi yêu cầu. Không mở đơn, giao hàng hoặc thanh toán.
+- Build và lint hai ứng dụng qua, Next tạo 30 trang, format frontend qua. 76 unit, 39 kiểm thử PostgreSQL 17 cô lập gồm staff, customer, identity, catalog và 4 ca Chrome với API giả lập qua. Còn cảnh báo pg về truy vấn đồng thời trên một client.
+- Chrome với Next production build, Nest ở chế độ test và DB tạm đã đăng nhập, tạo sản phẩm nháp, SKU, giá, tải/xem/gắn ảnh, nhập kho, bật/tắt coupon, mở các mục, lưu trả lời hỗ trợ và đăng xuất. Đã kiểm tra mô hình Compose với biến giả. Chưa chạy container, chưa đồng bộ quyền vào DB hiện có, chưa nghiệm thu AWS hoặc thanh toán.
+
+## Giai đoạn 1 — tài khoản khách hàng, 26/12/2026
+
+- [Hướng dẫn cấu hình và nghiệm thu](CUSTOMER_ACCOUNTS.md). Overlay Compose riêng cho tài khoản, giữ cờ giới hạn thương mại. Demo mặc định không mở đăng ký. Tài khoản mới chỉ đăng nhập sau khi xác minh email và chỉ chấp nhận vai trò CUSTOMER. Chưa triển khai AWS.
+- Trên Windows, build và lint hai ứng dụng thành công. API qua 75 unit và 18 kiểm thử tích hợp identity/customer trên PostgreSQL 17 tạm, sau khi cô lập SMTP của suite identity khỏi .env. Driver pg có cảnh báo truy vấn đồng thời trên một client. Next build 30 trang, 2 kiểm thử Chrome với API giả lập qua. Đã kiểm tra Compose ghép cấu hình bằng biến giả, chưa khởi chạy container hoặc xác minh quyền runtime, hộp thư thật và CI từ xa.
+
 ## Khôi phục mật khẩu tài khoản demo trên AWS — 20/11/2026
 
 - App commit `56aff7c` đã CI, Release AWS và Deploy AWS hai lượt thành công. Lượt đầu migration additive với recovery tắt; sau khi helper grant/trigger chạy hai lần qua TLS xác minh, SMTP credential scoped được lưu trong SSM SecureString và lượt deploy hai bật recovery. Runtime staging đã kiểm `PREVIEW_READ_ONLY=true`, `INTERACTIVE_DEMO=true`, `PASSWORD_RECOVERY_ENABLED=true`, `CHALLENGE_DELIVERY=smtp`; frontend/API/Nginx healthy, HTTPS200.

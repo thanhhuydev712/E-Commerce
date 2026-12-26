@@ -1,0 +1,8 @@
+# Apply after compose.accounts.yaml for a dedicated customer deployment only.
+services:
+  api:
+    environment:
+      COD_CHECKOUT_ENABLED: "true"
+  front:
+    environment:
+      COD_CHECKOUT_ENABLED: "true"

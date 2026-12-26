@@ -1,4 +1,5 @@
 "use client";
+import { label, stage, paymentLabel } from "./components/order-status";
 import Link from "next/link";
 import { useApiResource } from "@/src/hooks/use-api-resource";
 import { useShop, type Order } from "@/src/providers/shop-provider";
@@ -30,6 +31,16 @@ export function OrderDetail({ id, section }: { id: string; section?: string }) {
   return (
     <section className="rf-panel rounded-lg border bg-white p-6">
       <h1>Đơn hàng {order.number}</h1>
+      <p className="mt-2">
+        {order.express ? "Giao nhanh" : "Giao tiêu chuẩn"} ·{" "}
+        {paymentLabel(order)}
+      </p>
+      {order.shipment?.trackingNumber && (
+        <p className="mt-2 break-all">
+          Vận đơn {order.shipment.carrierCode} ·{" "}
+          <strong>{order.shipment.trackingNumber}</strong>
+        </p>
+      )}
       <nav className="my-4 flex flex-wrap gap-4">
         <Link href={`/account/orders/${id}`}>Thông tin đơn</Link>
         <Link href={`/account/orders/${id}/tracking`}>Theo dõi</Link>
@@ -38,13 +49,29 @@ export function OrderDetail({ id, section }: { id: string; section?: string }) {
       </nav>
       {section === "tracking" ? (
         <>
+          <h2>Lịch sử vận chuyển</h2>
+          {order.shipment ? (
+            <ol className="my-4 space-y-3 border-l-2 border-green-700 pl-4">
+              {order.shipment.shipmentEvents.map((event, index) => (
+                <li key={event.occurredAt + index}>
+                  <strong>{label(event.status)}</strong>
+                  <p>{new Date(event.occurredAt).toLocaleString("vi-VN")}</p>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p>Chưa có vận đơn.</p>
+          )}
+          <button type="button" className="my-4 underline" onClick={reload}>
+            Cập nhật trạng thái
+          </button>
           <h2>Lịch sử xử lý</h2>
           {order.history.map((event) => (
             <article key={event.id}>
-              <strong>{event.toStatus}</strong>
+              <strong>{label(event.toStatus)}</strong>
               <p>
-                {new Date(event.createdAt).toLocaleString("vi-VN")} ·{" "}
-                {event.reason}
+                {new Date(event.createdAt).toLocaleString("vi-VN")}
+                {event.reason && " · " + event.reason}
               </p>
             </article>
           ))}
@@ -70,19 +97,13 @@ export function OrderDetail({ id, section }: { id: string; section?: string }) {
               ? "Thanh toán Stripe test"
               : "Thanh toán COD"}
           </h2>
-          <p>
-            {order.payment === "paid"
-              ? "Đã thanh toán"
-              : order.paymentMethod === "STRIPE"
-                ? "Chưa được xác nhận thanh toán Stripe."
-                : "Chưa thanh toán; thu khi giao hàng."}
-          </p>
+
           <p>Tổng tiền: {money(order.total)}</p>
           <StripePaymentActions order={order} reload={reload} />
         </>
       ) : (
         <>
-          <p>Trạng thái: {order.backendStatus}</p>
+          <p>Trạng thái: {stage(order)}</p>
           <p>
             Người nhận: {order.customer} · {order.address}
           </p>

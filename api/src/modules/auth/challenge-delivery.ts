@@ -31,7 +31,9 @@ export class ChallengeDelivery {
       this.mode === 'smtp' &&
       purpose === 'RESET_PASSWORD';
     if (
-      (this.config.get('PREVIEW_READ_ONLY') === true && !recoveryPreview) ||
+      (this.config.get('PREVIEW_READ_ONLY') === true &&
+        !recoveryPreview &&
+        this.config.get('CUSTOMER_ACCOUNTS_ENABLED') !== true) ||
       this.mode === 'disabled' ||
       (this.mode === 'memory' && this.config.get('NODE_ENV') === 'production')
     )
@@ -44,6 +46,7 @@ export class ChallengeDelivery {
     this.assertAvailable(message.purpose);
     if (
       this.config.get('PASSWORD_RECOVERY_ENABLED') === true &&
+      this.config.get('CUSTOMER_ACCOUNTS_ENABLED') !== true &&
       !this.config
         .getOrThrow<string>('PASSWORD_RECOVERY_ALLOWED_EMAILS')
         .split(',')
@@ -86,12 +89,12 @@ export class ChallengeDelivery {
       from: this.config.getOrThrow<string>('SMTP_FROM'),
       to: { address: message.email, name: '' },
       subject: reset
-        ? 'Rigforge - Đặt lại mật khẩu'
-        : 'Rigforge - Xác minh email',
+        ? 'RIGFORCE - Đặt lại mật khẩu'
+        : 'RIGFORCE - Xác minh email',
       text: [
         reset
-          ? 'Bạn đã yêu cầu đặt lại mật khẩu Rigforge.'
-          : 'Xác minh email Rigforge của bạn.',
+          ? 'Bạn đã yêu cầu đặt lại mật khẩu RIGFORCE.'
+          : 'Xác minh email RIGFORCE của bạn.',
         'Mở liên kết bên dưới. Liên kết chỉ dùng một lần và hết hạn sau 30 phút.',
         url.toString(),
         'Nếu bạn không yêu cầu, hãy bỏ qua email này.',

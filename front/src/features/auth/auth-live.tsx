@@ -33,8 +33,12 @@ import {
 
 export function AuthPage({ mode }: { mode: string }) {
   const query = useSearchParams();
-  const { readOnlyPreview, interactiveDemo, passwordRecoveryEnabled } =
-    useShop();
+  const {
+    readOnlyPreview,
+    interactiveDemo,
+    passwordRecoveryEnabled,
+    customerAccountsEnabled,
+  } = useShop();
   const destination = safeAuthDestination(query.get("next"));
   const recovery = [
     "forgot-password",
@@ -43,6 +47,7 @@ export function AuthPage({ mode }: { mode: string }) {
   ].includes(mode);
   if (
     readOnlyPreview &&
+    !customerAccountsEnabled &&
     (!interactiveDemo ||
       (mode !== "login" &&
         !(
@@ -103,6 +108,7 @@ export function AuthPage({ mode }: { mode: string }) {
 }
 
 function AuthStory({ register }: { register: boolean }) {
+  const { customerAccountsEnabled } = useShop();
   return (
     <aside className={tw.auth_story} aria-label="Tài khoản Rigforge">
       <div
@@ -123,7 +129,9 @@ function AuthStory({ register }: { register: boolean }) {
         <p className="mt-3 max-w-78 text-rf-body leading-6 text-slate-300">
           {register
             ? "Lưu bộ máy bạn yêu thích. Sẵn sàng cho những ý tưởng tiếp theo."
-            : "Cấu hình đã lưu, giỏ hàng và đơn hàng. Tất cả ở cùng một nơi."}
+            : customerAccountsEnabled
+              ? "Quản lý hồ sơ, giỏ hàng và các cấu hình PC đã lưu."
+              : "Cấu hình đã lưu, giỏ hàng và đơn hàng. Tất cả ở cùng một nơi."}
         </p>
       </div>
       <AuthPcArt />
@@ -277,7 +285,7 @@ function FormField({
   );
 }
 
-function useAuthFields(mode: string, token = "") {
+function useAuthFields(mode: string, token = "", verifyPassword = false) {
   const [values, setValues] = useState<AuthValues>({
     name: "",
     email: "",
@@ -288,8 +296,18 @@ function useAuthFields(mode: string, token = "") {
   const [touched, setTouched] = useState<Partial<Record<AuthField, boolean>>>(
     {},
   );
-  const errors = validateAuth(values, mode);
+  const errors = validateAuth(values, mode, verifyPassword);
   return {
+    // Next can retain inactive routes. Clear submitted credentials before navigating.
+    clearSecrets: () => {
+      setTouched({});
+      setValues((previous) => ({
+        ...previous,
+        password: "",
+        confirmPassword: "",
+        token: "",
+      }));
+    },
     values,
     setValues,
     field: (name: AuthField) => ({
@@ -374,7 +392,10 @@ function AccountForm({
               name: form.values.name.trim(),
               register,
             });
-            router.push(destination);
+            if (shop.customerAccountsEnabled) form.clearSecrets();
+            if (register && shop.customerAccountsEnabled)
+              router.replace(authLink("/verify-email", destination));
+            else router.push(destination);
           } catch (cause) {
             setError(
               cause instanceof Error
@@ -460,6 +481,16 @@ function AccountForm({
           </button>
         </fieldset>
       </form>
+      {shop.customerAccountsEnabled && !register && (
+        <p className={tw.switcher}>
+          <Link
+            href={authLink("/verify-email", destination)}
+            className={tw.text_link}
+          >
+            Xác minh email hoặc gửi lại liên kết
+          </Link>
+        </p>
+      )}
       {(!shop.interactiveDemo || register) && (
         <p className={tw.switcher}>
           {register ? "Đã có tài khoản?" : "Bạn chưa có tài khoản?"}{" "}
@@ -483,10 +514,20 @@ function RecoveryForm({
   destination: string;
 }) {
   const query = useSearchParams();
-  const { interactiveDemo, passwordRecoveryEnabled } = useShop();
+  const router = useRouter();
+  const {
+    interactiveDemo,
+    passwordRecoveryEnabled,
+    customerAccountsEnabled,
+    notify,
+  } = useShop();
+  const verification = customerAccountsEnabled && mode === "verify-email";
+  const [resend, setResend] = useState(false);
+  const verifyPassword = verification && !resend;
   const form = useAuthFields(
-    mode,
-    mode === "reset-password" ? "" : (query.get("token") ?? ""),
+    resend ? "forgot-password" : mode,
+    mode === "reset-password" || verification ? "" : (query.get("token") ?? ""),
+    verifyPassword,
   );
   const { setValues } = form;
   useEffect(() => {
@@ -526,7 +567,11 @@ function RecoveryForm({
             : "Nhập email đã đăng ký để gửi yêu cầu khôi phục."
           : reset
             ? "Dùng mã trong email để tạo mật khẩu mới cho tài khoản."
-            : "Nhập mã trong email để hoàn tất xác minh tài khoản."}
+            : resend
+              ? "Nhập email đã đăng ký để nhận liên kết xác minh mới."
+              : verifyPassword
+                ? "Mở liên kết xác minh trong email và nhập mật khẩu của tài khoản để hoàn tất đăng ký. Nếu chưa thấy thư, hãy kiểm tra thư mục spam."
+                : "Nhập mã trong email để hoàn tất xác minh tài khoản."}
       </p>
       <form
         className={tw.form}
@@ -540,18 +585,28 @@ function RecoveryForm({
           if (
             !form.validate(
               event.currentTarget,
-              forgot
+              forgot || resend
                 ? ["email"]
                 : reset
                   ? ["token", "password", "confirmPassword"]
-                  : ["token"],
+                  : verifyPassword
+                    ? ["token", "password"]
+                    : ["token"],
             )
           )
             return;
           inFlight.current = true;
           setBusy(true);
           try {
-            if (forgot) {
+            if (resend) {
+              await api("/auth/verification/request", {
+                method: "POST",
+                body: { email: form.values.email.trim().toLowerCase() },
+              });
+              setMessage(
+                "Nếu tài khoản cần xác minh, bạn sẽ nhận được liên kết qua email.",
+              );
+            } else if (forgot) {
               await api("/auth/forgot-password", {
                 method: "POST",
                 body: { email: form.values.email.trim().toLowerCase() },
@@ -567,13 +622,21 @@ function RecoveryForm({
                   newPassword: form.values.password,
                 },
               });
+              if (customerAccountsEnabled) form.clearSecrets();
               setMessage("Đã đổi mật khẩu. Vui lòng đăng nhập lại.");
             } else {
               await api("/auth/verification/confirm", {
                 method: "POST",
-                body: { token: form.values.token.trim() },
+                body: {
+                  token: form.values.token.trim(),
+                  ...(verifyPassword ? { password: form.values.password } : {}),
+                },
               });
-              setMessage("Đã xác minh email.");
+              if (verifyPassword) {
+                form.clearSecrets();
+                notify("Đã xác minh email. Vui lòng đăng nhập.");
+                router.replace(authLink("/login", destination));
+              } else setMessage("Đã xác minh email.");
             }
           } catch (cause) {
             setError(
@@ -596,7 +659,7 @@ function RecoveryForm({
           className="m-0 grid min-w-0 gap-3 border-0 p-0"
         >
           <legend className="sr-only">Thông tin khôi phục tài khoản</legend>
-          {forgot ? (
+          {forgot || resend ? (
             <FormField
               {...form.field("email")}
               label="Email"
@@ -614,6 +677,14 @@ function RecoveryForm({
               autoComplete="one-time-code"
               autoCapitalize="none"
               spellCheck={false}
+            />
+          )}
+          {verifyPassword && (
+            <FormField
+              {...form.field("password")}
+              label="Mật khẩu tài khoản"
+              secretLabel="mật khẩu"
+              autoComplete="current-password"
             />
           )}
           {reset && (
@@ -651,12 +722,30 @@ function RecoveryForm({
               </>
             ) : (
               <>
-                Gửi yêu cầu
+                {verifyPassword
+                  ? "Xác minh email"
+                  : resend
+                    ? "Gửi lại email"
+                    : "Gửi yêu cầu"}
                 <ArrowRight size={17} aria-hidden="true" />
               </>
             )}
           </button>
         </fieldset>
+        {verification && (
+          <button
+            type="button"
+            className={tw.text_link}
+            disabled={busy}
+            onClick={() => {
+              setResend(!resend);
+              setError("");
+              setMessage("");
+            }}
+          >
+            {resend ? "Nhập mã xác minh" : "Gửi lại liên kết xác minh"}
+          </button>
+        )}
         <Link
           href={authLink("/login", destination)}
           className={`${tw.text_link} justify-center`}

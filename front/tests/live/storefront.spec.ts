@@ -157,12 +157,12 @@ test("real API: catalog, register, persistent cart, address, saved PC, COD order
   await page.reload();
   await expect(
     page.getByRole("heading", {
-      name: "Đơn đã tạo, đang chờ xác nhận thanh toán.",
+      name: "Đã tiếp nhận đơn hàng COD.",
       exact: true,
     }),
   ).toBeVisible();
   await expect(
-    page.getByText("COD chưa ghi nhận thu tiền; thanh toán khi nhận hàng.", {
+    page.getByText("Thanh toán đúng tổng tiền khi nhận hàng.", {
       exact: true,
     }),
   ).toBeVisible();
@@ -179,7 +179,7 @@ test("real API: catalog, register, persistent cart, address, saved PC, COD order
   await page.getByRole("button", { name: "Hủy đơn hàng", exact: true }).click();
   expect((await cancelled).status()).toBe(200);
   await expect(
-    page.getByText("Trạng thái: CANCELLED", { exact: true }),
+    page.getByText("Trạng thái: Đã hủy", { exact: true }),
   ).toBeVisible();
   const persisted = await request.get("/api/v1/me/orders/" + order.id, {
     headers: { Authorization: `Bearer ${token}` },

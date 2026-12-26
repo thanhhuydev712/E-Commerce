@@ -257,21 +257,25 @@ export function ProductCard({
             -{discount}%
           </span>
         )}
-        <button
-          onClick={() => shop.toggle("wishlist", product.id)}
-          className={
-            `rf-icon-btn ${shop.wishlist.includes(product.id) ? "is-liked" : ""}` +
-            " " +
-            tw.icon_btn
-          }
-          aria-label={`Yêu thích ${product.name}`}
-          aria-pressed={shop.wishlist.includes(product.id)}
-        >
-          <Heart
-            size={17}
-            fill={shop.wishlist.includes(product.id) ? "currentColor" : "none"}
-          />
-        </button>
+        {!shop.customerAccountsEnabled && (
+          <button
+            onClick={() => shop.toggle("wishlist", product.id)}
+            className={
+              `rf-icon-btn ${shop.wishlist.includes(product.id) ? "is-liked" : ""}` +
+              " " +
+              tw.icon_btn
+            }
+            aria-label={`Yêu thích ${product.name}`}
+            aria-pressed={shop.wishlist.includes(product.id)}
+          >
+            <Heart
+              size={17}
+              fill={
+                shop.wishlist.includes(product.id) ? "currentColor" : "none"
+              }
+            />
+          </button>
+        )}
       </div>
       <Link href={`/products/${product.slug}`} className={tw.card_art}>
         <ProductImage product={product} />

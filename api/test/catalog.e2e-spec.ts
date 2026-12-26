@@ -555,6 +555,35 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
       balance = await prisma.inventoryBalance.findUniqueOrThrow({
         where: { id: balance.id },
       });
+      const adjustKind = (
+        kind: string,
+        delta: number,
+        expectedVersion: number,
+      ) =>
+        adminRequest('post', 'admin/inventory/adjustments')
+          .set('Idempotency-Key', 'kind-' + kind + '-' + delta)
+          .send({
+            variantId,
+            warehouseId,
+            kind,
+            delta,
+            expectedVersion,
+            reason: 'Receipt and inspection',
+          });
+      await adjustKind('RESTORE', 4, balance.version).expect(409);
+      await adjustKind('RECEIPT', -2, balance.version).expect(400);
+      await adjustKind('RECEIPT', 2, balance.version).expect(200);
+      await adjustKind('RECEIPT', 2, balance.version).expect(200);
+      await adjustKind('QUARANTINE', 2, balance.version + 1).expect(200);
+      await adjustKind('RESTORE', 3, balance.version + 2).expect(200);
+      const previous = balance;
+      balance = await prisma.inventoryBalance.findUniqueOrThrow({
+        where: { id: balance.id },
+      });
+      expect(balance).toMatchObject({
+        onHand: previous.onHand + 2,
+        unavailable: 2,
+      });
       const ledger = await prisma.inventoryMovement.aggregate({
         where: { balanceId: balance.id },
         _sum: { onHandDelta: true, unavailableDelta: true },

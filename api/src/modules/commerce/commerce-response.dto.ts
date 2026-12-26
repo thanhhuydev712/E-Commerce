@@ -62,12 +62,28 @@ class OrderDocumentDto {
   @ApiProperty(money) totalAmount: string;
   @ApiProperty({ type: Date, nullable: true }) issuedAt: Date | null;
 }
+class ShippingEventDto {
+  @ApiProperty() status: string;
+  @ApiProperty({ type: Date }) occurredAt: Date;
+}
+class ShipmentDto {
+  @ApiProperty() status: string;
+  @ApiProperty({ type: String, nullable: true }) carrierCode: string | null;
+  @ApiProperty({ type: String, nullable: true }) trackingNumber: string | null;
+  @ApiProperty({ type: Date, nullable: true }) shippedAt: Date | null;
+  @ApiProperty({ type: Date, nullable: true }) deliveredAt: Date | null;
+  @ApiProperty({ type: [ShippingEventDto] }) shipmentEvents: ShippingEventDto[];
+}
 export class OrderResponseDto extends TotalsDto {
   @ApiProperty({ format: 'uuid' }) id: string;
   @ApiProperty() number: string;
   @ApiProperty({ type: Date }) createdAt: Date;
-  @ApiProperty({ enum: ['processing', 'cancelled'] }) status: string;
+  @ApiProperty({ enum: ['processing', 'completed', 'cancelled'] })
+  status: string;
   @ApiProperty() backendStatus: string;
+  @ApiProperty() express: boolean;
+  @ApiProperty({ type: ShipmentDto, nullable: true })
+  shipment: ShipmentDto | null;
   @ApiProperty({ enum: ['paid', 'pending'] }) payment: string;
   @ApiProperty({ enum: ['COD', 'STRIPE'] }) paymentMethod: string;
   @ApiProperty() paymentStatus: string;

@@ -40,6 +40,11 @@ export class AccountStatusDto {
   status: string;
 }
 export class ListAccountsDto {
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(150) q?: string;
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsIn(['ACTIVE', 'LOCKED', 'ARCHIVED'])
+  status?: string;
   @ApiPropertyOptional({ default: 1, maximum: 21474837 })
   @IsOptional()
   @Type(() => Number)

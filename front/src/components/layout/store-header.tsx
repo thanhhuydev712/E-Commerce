@@ -226,12 +226,16 @@ export function StoreHeader() {
           className="rf-container max-w-none w-full px-[50px] mx-auto max-[768px]:px-4 print:p-0"
           aria-label="Thông tin cửa hàng"
         >
-          {topLinks.map(({ label, href, icon: Icon }) => (
-            <Link href={href} key={href}>
-              <Icon size={16} />
-              {label}
-            </Link>
-          ))}
+          {topLinks
+            .filter(
+              (link) => !shop.codCheckoutEnabled || link.href !== "/showrooms",
+            )
+            .map(({ label, href, icon: Icon }) => (
+              <Link href={href} key={href}>
+                <Icon size={16} />
+                {label}
+              </Link>
+            ))}
         </nav>
       </div>
       <header className="rf-header rf-reference-header sticky top-0 z-40 w-full bg-[#fffcf7] bg-none shadow-none border-b border-rf-border print:hidden!">

@@ -7,10 +7,21 @@ function fixture(
   enabled: boolean,
   interactiveDemo = false,
   passwordRecovery = false,
+  customers = false,
+  cod = false,
 ) {
   const app = express();
   let calls = 0;
-  app.use(previewBoundary(enabled, interactiveDemo, passwordRecovery));
+  app.use(
+    previewBoundary(
+      enabled,
+      interactiveDemo,
+      passwordRecovery,
+      customers,
+      false,
+      cod,
+    ),
+  );
   app.use((_req, res) => {
     calls += 1;
     res.status(200).json({ ok: true });
@@ -18,6 +29,66 @@ function fixture(
   return { app, calls: () => calls };
 }
 describe('Public preview HTTP boundary', () => {
+  it('limits COD to opted-in customer order routes', async () => {
+    const { app } = fixture(true, false, true, true, true);
+    const path = '/api/v1/me/orders/00000000-0000-0000-0000-000000000001';
+    for (const url of [
+      '/api/v1/me/checkout/quote',
+      '/api/v1/me/orders',
+      path + '/cancel',
+    ])
+      await request(app).post(url).expect(200);
+    for (const url of ['/api/v1/me/orders', path])
+      await request(app).get(url).expect(200);
+    for (const url of [
+      path + '/stripe-checkout',
+      path + '/refund',
+      '/api/v1/admin/store/orders',
+      '/api/v1/payments/webhook',
+    ])
+      await request(app).post(url).expect(503);
+    await request(app).patch(path).expect(503);
+    await request(fixture(true, true, true, false, true).app)
+      .post('/api/v1/me/orders')
+      .expect(503);
+  });
+  it('opens only customer self-service in addition to the limited cart and PC routes', async () => {
+    const { app } = fixture(true, false, true, true);
+    for (const path of [
+      'auth/register',
+      'auth/verification/request',
+      'auth/verification/confirm',
+      'auth/forgot-password',
+      'auth/reset-password',
+      'auth/login',
+      'me/addresses',
+      'me/builds',
+    ])
+      await request(app)
+        .post('/api/v1/' + path)
+        .expect(200);
+    for (const path of ['me', 'me/cart', 'me/sessions', 'me/addresses'])
+      await request(app)
+        .get('/api/v1/' + path)
+        .expect(200);
+    await request(app).patch('/api/v1/me/password').expect(200);
+    await request(app)
+      .delete('/api/v1/me/sessions/01234567-89ab-cdef-0123-456789abcdef')
+      .expect(200);
+    for (const path of [
+      'me/orders',
+      'me/checkout/quote',
+      'me/archive',
+      'me/addresses/invalid',
+      'webhooks/stripe',
+      'admin/accounts',
+    ])
+      await request(app)
+        .post('/api/v1/' + path)
+        .expect(503);
+    await request(app).get('/api/v1/admin/accounts').expect(503);
+    await request(app).patch('/api/v1/me/password/extra').expect(503);
+  });
   it('preserves normal application behavior when disabled', async () => {
     const target = fixture(false);
     await request(target.app).post('/api/v1/me/orders').expect(200);

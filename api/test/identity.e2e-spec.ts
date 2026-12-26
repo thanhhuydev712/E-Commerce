@@ -33,6 +33,14 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
     const cookie = (token: string) => `refresh_token=${token}`;
     beforeAll(async () => {
       process.env.NODE_ENV = 'test';
+      process.env.STAFF_PORTAL = 'false';
+      // Never inherit a developer's SMTP transport from dotenv or the test runner.
+      process.env.CHALLENGE_DELIVERY = 'memory';
+      process.env.CUSTOMER_ACCOUNTS_ENABLED = 'false';
+      process.env.INTERACTIVE_DEMO = 'false';
+      process.env.PREVIEW_READ_ONLY = 'false';
+      process.env.PASSWORD_RECOVERY_ENABLED = 'false';
+      process.env.STOREFRONT_URL = origin;
       process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
       process.env.DATABASE_SCHEMA = schema;
       process.env.JWT_SECRET = randomBytes(48).toString('hex');
@@ -463,7 +471,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         .set('Authorization', bearer(admin.accessToken))
         .send({ roleIds: [adminRole.id] })
         .expect(403);
-      expect(await prisma.permission.count()).toBe(10);
+      expect(await prisma.permission.count()).toBe(
+        Object.keys(PERMISSIONS).length,
+      );
     });
     it('locks accounts and revokes access; profile updates cannot grant privileges', async () => {
       const admin = await login('admin'),
