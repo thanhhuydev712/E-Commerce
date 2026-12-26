@@ -1,5 +1,7 @@
 # E-Commerce Fullstack
 
+[Giai đoạn 4 — GHN, Stripe, serial và hậu mãi](docs/PHASE_4_OPERATIONS.md).
+
 **26/12/2026** · [Giai đoạn 3, đơn hàng, kho, vận chuyển và COD](docs/COD_OPERATIONS.md) đã kiểm thử cục bộ. Chỉ nhận COD khi bật riêng trên bản tài khoản. Chưa mở bán trên AWS.
 
 **26/12/2026** · [Giai đoạn 2, cổng quản trị](docs/STAFF_PORTAL.md) đã kiểm thử cục bộ. Xem [các chức năng còn thiếu trước khi mở bán](docs/STORE_GAPS_PHASE_2.md).

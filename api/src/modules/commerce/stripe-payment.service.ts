@@ -42,7 +42,11 @@ export class StripePaymentService implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit() {
-    if (this.stripe.enabled && this.config.get('NODE_ENV') !== 'test') {
+    if (
+      this.stripe.enabled &&
+      !this.config.get('STAFF_PORTAL') &&
+      this.config.get('NODE_ENV') !== 'test'
+    ) {
       this.timer = setInterval(() => {
         void this.reconcilePending();
       }, 60000);
@@ -75,7 +79,10 @@ export class StripePaymentService implements OnModuleInit, OnModuleDestroy {
           where: { paymentId: order.payment.id },
         });
         if (existing) {
-          if (existing.providerAccount !== account || existing.mode !== 'TEST')
+          if (
+            existing.providerAccount !== account ||
+            existing.mode !== this.stripe.mode
+          )
             throw new ConflictException(
               'Stripe account changed for this order',
             );
@@ -100,7 +107,7 @@ export class StripePaymentService implements OnModuleInit, OnModuleDestroy {
             paymentId: order.payment.id,
             provider: 'STRIPE',
             providerAccount: account,
-            mode: 'TEST',
+            mode: this.stripe.mode,
             method: 'CARD',
             requestedAmount: order.grandTotal,
             status: 'CREATED',
@@ -232,7 +239,7 @@ export class StripePaymentService implements OnModuleInit, OnModuleDestroy {
 
   private matches(session: Stripe.Checkout.Session, attempt: Attempt) {
     return (
-      !session.livemode &&
+      session.livemode === (this.stripe.mode === 'LIVE') &&
       session.mode === 'payment' &&
       session.currency === 'vnd' &&
       Number.isSafeInteger(session.amount_total) &&
@@ -258,7 +265,11 @@ export class StripePaymentService implements OnModuleInit, OnModuleDestroy {
     } catch {
       throw new BadRequestException('Invalid Stripe webhook signature');
     }
-    if (event.livemode || !supported.has(event.type)) return { received: true };
+    if (
+      event.livemode !== (this.stripe.mode === 'LIVE') ||
+      !supported.has(event.type)
+    )
+      return { received: true };
     const account = await this.stripe.accountId();
     if (event.account && event.account !== account)
       throw new BadRequestException('Stripe account mismatch');
@@ -294,7 +305,7 @@ export class StripePaymentService implements OnModuleInit, OnModuleDestroy {
               provider_providerAccount_mode_externalEventId: {
                 provider: 'STRIPE',
                 providerAccount: account,
-                mode: 'TEST',
+                mode: this.stripe.mode,
                 externalEventId: event.id,
               },
             },
@@ -304,7 +315,7 @@ export class StripePaymentService implements OnModuleInit, OnModuleDestroy {
             data: {
               provider: 'STRIPE',
               providerAccount: account,
-              mode: 'TEST',
+              mode: this.stripe.mode,
               externalEventId: event.id,
               eventType: event.type,
               objectId: session.id,
@@ -344,7 +355,7 @@ export class StripePaymentService implements OnModuleInit, OnModuleDestroy {
           !this.matches(session, attempt) ||
           attempt.provider !== 'STRIPE' ||
           attempt.providerAccount !== account ||
-          attempt.mode !== 'TEST' ||
+          attempt.mode !== this.stripe.mode ||
           (saved?.sessionId && saved.sessionId !== session.id)
         ) {
           if (inboxId)
@@ -372,7 +383,7 @@ export class StripePaymentService implements OnModuleInit, OnModuleDestroy {
               provider_providerAccount_mode_externalId_kind: {
                 provider: 'STRIPE',
                 providerAccount: account,
-                mode: 'TEST',
+                mode: this.stripe.mode,
                 externalId: intentId,
                 kind: 'CAPTURE',
               },
@@ -384,7 +395,7 @@ export class StripePaymentService implements OnModuleInit, OnModuleDestroy {
                 attemptId,
                 provider: 'STRIPE',
                 providerAccount: account,
-                mode: 'TEST',
+                mode: this.stripe.mode,
                 externalId: intentId,
                 kind: 'CAPTURE',
                 amount: attempt.requestedAmount,
@@ -422,7 +433,7 @@ export class StripePaymentService implements OnModuleInit, OnModuleDestroy {
                   orderId: order.id,
                   fromStatus: 'PENDING_PAYMENT',
                   toStatus: 'CONFIRMED',
-                  reason: 'Stripe test payment verified',
+                  reason: 'Stripe payment verified',
                   operationKey: `paid:${order.id}`,
                 },
               });
@@ -451,7 +462,7 @@ export class StripePaymentService implements OnModuleInit, OnModuleDestroy {
               data: {
                 userId: order.userId,
                 type: 'ORDER',
-                title: 'Đã nhận thanh toán Stripe test',
+                title: 'Đã nhận thanh toán Stripe',
                 body: ['CANCELLED', 'EXPIRED'].includes(order.status)
                   ? `Đơn ${order.number} đã đóng. Yêu cầu kiểm tra hoàn tiền đã được tạo.`
                   : `Đơn ${order.number} đã được xác nhận thanh toán.`,

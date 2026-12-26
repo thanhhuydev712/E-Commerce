@@ -16,7 +16,19 @@ import { productLock, catalogReadLock } from '../catalog/catalog-locks.js';
 import type { PlaceOrderDto, QuoteDto } from './commerce.dto.js';
 import { StripeGateway } from './stripe.gateway.js';
 const customerOrder = {
-  orderItems: true,
+  orderItems: {
+    include: {
+      serialUnits: {
+        where: { status: 'SOLD' },
+        select: {
+          id: true,
+          serialNumber: true,
+          warrantyStart: true,
+          warrantyEnd: true,
+        },
+      },
+    },
+  },
   orderAddresses: true,
   payment: true,
   shipments: {
@@ -70,7 +82,7 @@ export class OrderService {
     userId: string,
     dto: QuoteDto,
     codOnly = !this.stripe.enabled,
-  ): Promise<{ warehouseId?: string; snapshot: Quote }> {
+  ): Promise<{ warehouseId?: string; snapshot: Quote; codPaused: boolean }> {
     const cart = await this.commerce.activeCart(tx, userId);
     const items = await tx.cartItem.findMany({
       where: { cartId: cart.id },
@@ -92,7 +104,7 @@ export class OrderService {
     });
     const lines = items.map((item) => {
       const variant = variants.find((v) => v.id === item.variantId);
-      if (!variant?.variantPrices[0] || variant.trackSerial)
+      if (!variant?.variantPrices[0])
         throw new ConflictException('Product is unavailable for checkout');
       if (
         item.quantity >
@@ -114,7 +126,7 @@ export class OrderService {
     });
 
     let warehouseId: string | undefined;
-    if (codOnly) {
+    {
       // Keep the intersection of active warehouses that can cover every line.
       let eligible: string[] | undefined;
       for (const variant of variants) {
@@ -232,6 +244,7 @@ export class OrderService {
       throw new ConflictException('Order amount exceeds supported range');
     return {
       warehouseId,
+      codPaused: shippingConfig.paused === true,
       snapshot: {
         cartId: cart.id,
         cartVersion: cart.version,
@@ -253,7 +266,7 @@ export class OrderService {
     return this.prisma.$transaction(
       async (tx) => {
         await this.commerce.userLock(tx, userId);
-        const { snapshot } = await this.price(tx, userId, dto);
+        const { snapshot, codPaused } = await this.price(tx, userId, dto);
         const quote = await tx.checkoutSession.create({
           data: {
             cartId: snapshot.cartId,
@@ -270,7 +283,11 @@ export class OrderService {
           id: quote.id,
           expiresAt: quote.expiresAt,
           ...snapshot,
-          methods: this.stripe.enabled ? ['COD', 'STRIPE'] : ['COD'],
+          methods: this.stripe.enabled
+            ? codPaused
+              ? ['STRIPE']
+              : ['COD', 'STRIPE']
+            : ['COD'],
           taxIncluded: true,
         };
       },
@@ -394,6 +411,11 @@ export class OrderService {
               : (BigInt(snapshot.discount) * lineSubtotal) /
                 BigInt(snapshot.subtotal);
           remainingDiscount -= discount;
+          const variant = await tx.productVariant.findUniqueOrThrow({
+            where: { id: line.variantId },
+            select: { product: { select: { warrantyPolicy: true } } },
+          });
+          const policy = variant.product.warrantyPolicy;
           const item = await tx.orderItem.create({
             data: {
               orderId,
@@ -403,6 +425,14 @@ export class OrderService {
               variantNameSnapshot: line.label,
               skuSnapshot: line.sku,
               optionSnapshot: {},
+              warrantySnapshot:
+                policy?.status === 'ACTIVE'
+                  ? {
+                      durationMonths: policy.durationMonths,
+                      startsOn: policy.startsOn,
+                      terms: policy.terms,
+                    }
+                  : undefined,
               quantity: line.quantity,
               unitPrice: BigInt(line.price),
               lineSubtotal,
@@ -511,7 +541,7 @@ export class OrderService {
             actorId: userId,
             reason:
               dto.method === 'STRIPE'
-                ? 'Chờ thanh toán Stripe test'
+                ? 'Chờ thanh toán Stripe'
                 : 'Đặt hàng COD',
             operationKey: `placed:${orderId}`,
           },
@@ -531,7 +561,7 @@ export class OrderService {
             title: 'Đặt hàng thành công',
             body:
               dto.method === 'STRIPE'
-                ? `Đơn ${number} đang chờ thanh toán Stripe test.`
+                ? `Đơn ${number} đang chờ thanh toán Stripe.`
                 : `Đơn ${number} đang được xử lý, thanh toán khi nhận hàng.`,
             resourceType: 'ORDER',
             resourceId: orderId,
@@ -614,6 +644,10 @@ export class OrderService {
           ? 'completed'
           : 'processing',
       backendStatus: row.status,
+      canRequestReturn:
+        row.status === 'COMPLETED' &&
+        !!row.shipments[0]?.deliveredAt &&
+        Date.now() - row.shipments[0].deliveredAt.getTime() <= 14 * 86400000,
       shipment: row.shipments[0] ?? null,
       express: !!(row.pricingSnapshot as { express?: boolean })?.express,
       payment: row.payment?.status === 'PAID' ? 'paid' : 'pending',
@@ -632,6 +666,7 @@ export class OrderService {
         variantId: l.variantId,
         price: l.unitPrice.toString(),
         quantity: l.quantity,
+        serials: l.serialUnits,
       })),
       subtotal: row.subtotal.toString(),
       discount: row.discountTotal.toString(),
@@ -640,6 +675,8 @@ export class OrderService {
       customer: row.orderAddresses[0]?.recipientName ?? '',
       address: row.orderAddresses[0]?.line1 ?? '',
       canCancel:
+        (row.pricingSnapshot as { method?: string })?.method !==
+          'REPLACEMENT' &&
         ['CONFIRMED', 'PENDING_PAYMENT'].includes(row.status) &&
         row.payment?.capturedAmount === 0n,
     };
@@ -669,6 +706,10 @@ export class OrderService {
     });
     if (!order) throw new NotFoundException('Order not found');
     if (['CANCELLED', 'EXPIRED'].includes(order.status)) return;
+    if (
+      (order.pricingSnapshot as { method?: string })?.method === 'REPLACEMENT'
+    )
+      throw new ConflictException('Liên hệ hỗ trợ để thay đổi đơn đổi hàng.');
     if (
       !(
         staff ? ['CONFIRMED', 'PROCESSING'] : ['CONFIRMED', 'PENDING_PAYMENT']

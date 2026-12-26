@@ -1,3 +1,10 @@
+import { GhnController } from './ghn.controller.js';
+import { SerialController } from './serial.controller.js';
+import {
+  CustomerAfterSalesController,
+  StaffAfterSalesController,
+} from './after-sales.controller.js';
+import { RefundsController } from './refunds.controller.js';
 import { FulfillmentController } from './fulfillment.controller.js';
 import { OperationsController } from './operations.controller.js';
 import { Module } from '@nestjs/common';
@@ -17,6 +24,11 @@ import { StripeController } from './stripe.controller.js';
   ],
   controllers: [
     FulfillmentController,
+    GhnController,
+    SerialController,
+    CustomerAfterSalesController,
+    StaffAfterSalesController,
+    RefundsController,
     OperationsController,
     CommerceController,
     AdminStoreController,

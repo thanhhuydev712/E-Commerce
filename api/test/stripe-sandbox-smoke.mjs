@@ -6,8 +6,12 @@ import { randomUUID } from 'node:crypto';
 import { ConfigService } from '@nestjs/config';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
-const { builtFile } = createRequire(import.meta.url)('../scripts/build-path.cjs');
-const { StripeGateway } = await import(pathToFileURL(builtFile('modules', 'commerce', 'stripe.gateway.js')).href);
+const { builtFile } = createRequire(import.meta.url)(
+  '../scripts/build-path.cjs',
+);
+const { StripeGateway } = await import(
+  pathToFileURL(builtFile('modules', 'commerce', 'stripe.gateway.js')).href
+);
 
 if (process.env.RUN_STRIPE_SANDBOX_SMOKE !== '1')
   throw new Error(
@@ -15,7 +19,16 @@ if (process.env.RUN_STRIPE_SANDBOX_SMOKE !== '1')
   );
 if (process.env.NODE_ENV === 'production')
   throw new Error('Refusing a production environment');
-const gateway = new StripeGateway(new ConfigService(process.env));
+if (!process.env.STRIPE_SECRET_KEY?.startsWith('sk_test_'))
+  throw new Error('A Stripe test key is required');
+const gateway = new StripeGateway(
+  new ConfigService({
+    STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY,
+    STRIPE_WEBHOOK_SECRET: process.env.STRIPE_WEBHOOK_SECRET,
+    PREVIEW_READ_ONLY: false,
+    STRIPE_LIVE_ENABLED: false,
+  }),
+);
 gateway.assertAvailable();
 const id = randomUUID();
 let session;
@@ -71,6 +84,7 @@ try {
         JSON.stringify({ checkoutExpired: expired.status === 'expired' }),
       );
     } catch {
+      process.exitCode = 1;
       console.error(
         'Sandbox cleanup requires expiring the SDK-SANDBOX-SMOKE Session in Stripe Dashboard',
       );

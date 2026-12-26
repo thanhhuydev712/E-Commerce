@@ -81,7 +81,7 @@ test("checkout sends the selected Stripe method and leaves card entry to Stripe"
   await expect(page).toHaveURL(new RegExp(`/checkout/result/${id}$`));
   await expect(
     page.getByRole("button", {
-      name: "Tiếp tục thanh toán Stripe test",
+      name: "Tiếp tục thanh toán qua Stripe",
       exact: true,
     }),
   ).toBeVisible();
@@ -112,7 +112,7 @@ test("Stripe return URL does not mark an unpaid order paid; provider errors allo
     }),
   ).toBeVisible();
   const button = page.getByRole("button", {
-    name: "Tiếp tục thanh toán Stripe test",
+    name: "Tiếp tục thanh toán qua Stripe",
     exact: true,
   });
   await button.click();
@@ -176,7 +176,7 @@ test("Stripe navigation uses provider URL; a verified payment removes the paymen
   await page.goto(`/checkout/result/${id}`);
   await page
     .getByRole("button", {
-      name: "Tiếp tục thanh toán Stripe test",
+      name: "Tiếp tục thanh toán qua Stripe",
       exact: true,
     })
     .click();
@@ -190,13 +190,13 @@ test("Stripe navigation uses provider URL; a verified payment removes the paymen
   ).toBeVisible();
   await expect(
     page.getByRole("button", {
-      name: "Tiếp tục thanh toán Stripe test",
+      name: "Tiếp tục thanh toán qua Stripe",
       exact: true,
     }),
   ).toHaveCount(0);
   await page.goto(`/account/orders/${id}/payment`);
   await expect(
-    page.getByRole("heading", { name: "Thanh toán Stripe test" }),
+    page.getByRole("heading", { name: "Thanh toán qua Stripe" }),
   ).toBeVisible();
   await expect(page.getByText("Đã thanh toán", { exact: true })).toBeVisible();
 });

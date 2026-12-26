@@ -108,13 +108,15 @@ function OrderResult({ id }: { id: string }) {
         </p>
         <p>
           {order.paymentMethod === "STRIPE"
-            ? "Trạng thái được xác minh từ Stripe qua backend; quay lại trang này không tự xác nhận đã thanh toán."
-            : order.status === "cancelled"
-              ? "Không cần thanh toán."
-              : order.shipment?.status === "DELIVERED" ||
-                  order.payment === "paid"
-                ? "Đã thu tiền khi giao hàng."
-                : "Thanh toán đúng tổng tiền khi nhận hàng."}
+            ? "Trạng thái thanh toán được cập nhật sau khi cửa hàng xác minh giao dịch với Stripe."
+            : order.paymentMethod === "REPLACEMENT"
+              ? "Đơn đổi hàng không thu tiền khi giao."
+              : order.status === "cancelled"
+                ? "Không cần thanh toán."
+                : order.shipment?.status === "DELIVERED" ||
+                    order.payment === "paid"
+                  ? "Đã thu tiền khi giao hàng."
+                  : "Thanh toán đúng tổng tiền khi nhận hàng."}
         </p>
         <StripePaymentActions order={order} reload={reload} />
         <button type="button" onClick={reload} className={tw.btn_btn_outline}>

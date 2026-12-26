@@ -9,6 +9,7 @@ import { useApiResource } from "@/src/hooks/use-api-resource";
 import { money } from "@/src/catalog/model";
 import { Empty, ProductCard } from "@/src/components/storefront";
 import { OrderStatus } from "@/src/features/orders/components/order-status";
+import { AfterSalesList } from "@/src/features/orders/after-sales";
 import { OrderDetail } from "@/src/features/orders/order-detail";
 import { accountStyles as tw } from "./account-styles";
 type Address = {
@@ -48,6 +49,7 @@ type Session = {
 const navigation = [
   ["", "Tổng quan"],
   ["orders", "Đơn hàng của tôi"],
+  ["after-sales", "Bảo hành & đổi trả"],
   ["profile", "Thông tin cá nhân"],
   ["addresses", "Sổ địa chỉ"],
   ["wishlist", "Sản phẩm yêu thích"],
@@ -100,7 +102,7 @@ export default function AccountPage({ segments }: { segments: string[] }) {
     );
   const canOpen = (key: string) =>
     customerSections.includes(key) ||
-    (key === "orders" && shop.codCheckoutEnabled);
+    (["orders", "after-sales"].includes(key) && shop.codCheckoutEnabled);
   let content: ReactNode;
   if (shop.customerAccountsEnabled && !canOpen(section))
     content = (
@@ -110,6 +112,7 @@ export default function AccountPage({ segments }: { segments: string[] }) {
         label="Tài khoản của tôi"
       />
     );
+  else if (section === "after-sales") content = <AfterSalesList />;
   else if (section === "orders" && id)
     content = <OrderDetail id={id} section={detail} />;
   else if (section === "orders")
@@ -197,7 +200,11 @@ export default function AccountPage({ segments }: { segments: string[] }) {
         <h2>Tài khoản của tôi</h2>
         <nav className="grid gap-3 max-md:grid-cols-2 max-md:text-sm [&_a[aria-current=page]]:font-bold [&_a[aria-current=page]]:text-rf-green">
           {navigation
-            .filter(([key]) => !shop.customerAccountsEnabled || canOpen(key))
+            .filter(([key]) =>
+              key === "after-sales"
+                ? shop.codCheckoutEnabled
+                : !shop.customerAccountsEnabled || canOpen(key),
+            )
             .map(([key, label]) => (
               <Link
                 key={key}

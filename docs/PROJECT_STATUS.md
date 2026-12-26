@@ -1,5 +1,21 @@
 # Hiện trạng dự án
 
+## Xác minh Docker Linux và Nginx
+
+- Đã chạy các bước Docker của CI cục bộ trên bản sao working tree bằng Docker Engine Linux. Ba image linux/amd64 build thành công. PostgreSQL mới, migration, seed 183 sản phẩm, smoke qua Nginx, quyền khóa trên Linux và 14 kiểm tra TLS, phân quyền, khôi phục đều đạt. Đã dọn stack thử. [Kết quả kiểm thử](verification/2026-12-26-linux-docker-ci.json)
+- Health check trang chủ trước khi seed ghi lỗi thiếu cấu hình hiển thị. Checklist yêu cầu nạp cấu hình và xác minh nội dung trước khi nhận lưu lượng. GitHub Actions trên SHA ứng viên còn chờ xuất bản nhánh được duyệt. GHN chờ shop staging. [Checklist](SANDBOX_ACCEPTANCE.md)
+
+## Nghiệm thu sandbox nhà cung cấp
+
+- [Biên bản và điều kiện production](SANDBOX_ACCEPTANCE.md). Stripe sandbox đã chạy Checkout VND trên Chrome, webhook thanh toán và hết hạn có chữ ký qua CLI, hoàn tiền qua API và chống ghi lặp. PostgreSQL tạm. GHN chưa có tài khoản staging, đã kiểm tra hồi quy với phản hồi giả lập.
+- Sửa lỗi GHN giữ yêu cầu khi phản hồi mơ hồ, phân loại từ chối đầu vào lần đầu, xác minh số COD với hãng trước lưu mã, và giữ kiểm tra tồn khi xuất bằng mã GHN. CI đã thêm suite Stripe giả lập.
+- Sau khi vá dependency, audit đầy đủ và audit production của cả API và frontend đều báo 0. Generate Prisma, build, lint, 78 ca unit, 65 ca PostgreSQL, 4 ca Chrome và migration hai lần trên DB tạm đã qua. Image Linux và smoke Docker/Nginx đã qua trong lượt kiểm tra cục bộ kế tiếp. Hai cổng thật, TLS, SMTP, RDS, webhook HTTPS và dữ liệu kinh doanh còn chờ nghiệm thu.
+
+## Giai đoạn 4 — GHN, thanh toán và hậu mãi
+
+- [Cấu hình và vận hành](PHASE_4_OPERATIONS.md). Có tạo vận đơn GHN và đồng bộ hành trình, Stripe Checkout cho cổng khách được cấp cấu hình riêng, nhập và quét serial, xử lý bảo hành, đổi cùng SKU, trả theo dòng và hoàn tiền. Quy trình COD giai đoạn 3 vẫn hoạt động.
+- Build và lint API/frontend, kiểm tra định dạng frontend, 78 kiểm thử đơn vị, 65 kiểm thử PostgreSQL với nhà cung cấp giả lập và 4 ca Chrome quản trị đã qua. Hai cấu hình Compose Stripe được kiểm tra bằng đường dẫn giả. Còn cảnh báo pg về truy vấn đồng thời trên một client. Nghiệm thu GHN và Stripe với tài khoản, HTTPS và quyền DB thật trước khi bật môi trường bán hàng.
+
 ## Giai đoạn 3 — đơn hàng, kho và COD, 26/12/2026
 
 - [Quy trình vận hành, phân quyền, bật và dừng nhận đơn](COD_OPERATIONS.md). Mặc định bản triển khai không nhận đơn. Chỉ thêm compose.cod.yaml vào bản khách hàng riêng. Giữ PREVIEW_READ_ONLY. Không đổi demo, AWS hoặc DB đang dùng.

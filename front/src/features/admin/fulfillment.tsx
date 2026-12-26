@@ -55,19 +55,26 @@ function availableSteps(order: OrderDetail): Step[] {
     order.payment?.status === "PENDING"
   )
     return ["SETTLE"];
-  if (order.payment?.status !== "UNPAID") return [];
+  const prepaid = order.method !== "COD";
+  if (order.payment?.status !== (prepaid ? "PAID" : "UNPAID")) return [];
   if (!shipment && order.status === "CONFIRMED") {
     const warehouses = new Set(
       order.orderItems.flatMap((item) =>
         item.stockReservations.map((r) => r.balance.warehouse.code),
       ),
     );
-    return warehouses.size > 1 ? ["CANCEL"] : ["PACK", "CANCEL"];
+    return warehouses.size > 1
+      ? prepaid
+        ? []
+        : ["CANCEL"]
+      : prepaid
+        ? ["PACK"]
+        : ["PACK", "CANCEL"];
   }
   if (order.status !== "PROCESSING") return [];
   switch (shipment?.status) {
     case "READY":
-      return ["SHIP", "CANCEL"];
+      return prepaid || shipment.ghnRequest ? ["SHIP"] : ["SHIP", "CANCEL"];
     case "SHIPPED":
       return ["DELIVER", "FAIL"];
     case "FAILED":
@@ -83,8 +90,9 @@ function payload(step: Step, order: OrderDetail, data: FormData) {
   if (step === "SHIP")
     return {
       ...operation,
-      carrierCode: field("carrierCode"),
-      trackingNumber: field("trackingNumber"),
+      carrierCode: field("carrierCode") || undefined,
+      trackingNumber: field("trackingNumber") || undefined,
+      serials: field("serials").split(/\s+/).filter(Boolean),
     };
   if (step === "CANCEL" || step === "FAIL" || step === "RETURN") {
     const reason = field("reason");
@@ -92,7 +100,7 @@ function payload(step: Step, order: OrderDetail, data: FormData) {
       throw Error("Lý do phải có ít nhất 3 ký tự.");
     return { ...operation, reason };
   }
-  if (step === "SETTLE" || step === "DELIVER") {
+  if (step === "SETTLE" || (step === "DELIVER" && order.method === "COD")) {
     const amount = field("amount");
     if (amount !== order.grandTotal)
       throw Error(
@@ -128,12 +136,23 @@ export function Fulfillment({
           : "Bạn chỉ có quyền xem tiến độ xử lý đơn này."}
       </p>
     );
-  const [label, description] = steps[step];
-  const financial = step === "DELIVER" || settling;
+  const [stepLabel, stepDescription] = steps[step];
+  const prepaid = order.method !== "COD";
+  const label = prepaid && step === "DELIVER" ? "Xác nhận đã giao" : stepLabel;
+  const description =
+    prepaid && step === "DELIVER"
+      ? "Xác nhận kiện trả trước đã tới người nhận."
+      : prepaid && step === "RETURN"
+        ? "Nhận hàng nguyên vẹn và chuyển yêu cầu hoàn tiền cho kế toán."
+        : stepDescription;
+  const financial = (step === "DELIVER" && !prepaid) || settling;
+  const serialCount = order.orderItems
+    .filter((i) => i.variant?.trackSerial)
+    .reduce((n, i) => n + i.quantity, 0);
   const multi = options[0] === "CANCEL";
   return (
     <section className="adm-fulfillment">
-      <h3>{settling ? "Đối soát COD" : "Xử lý đơn COD"}</h3>
+      <h3>{settling ? "Đối soát COD" : "Xử lý đơn hàng"}</h3>
       {multi && (
         <p className="adm-error">
           Đơn phân bổ ở nhiều kho. Hiện chỉ hỗ trợ đóng gói toàn bộ đơn từ một
@@ -168,14 +187,27 @@ export function Fulfillment({
             >
               {options.map((option) => (
                 <option value={option} key={option}>
-                  {steps[option][0]}
+                  {prepaid && option === "DELIVER"
+                    ? "Xác nhận đã giao"
+                    : steps[option][0]}
                 </option>
               ))}
             </select>
           </label>
         )}
         <p>{description}</p>
-        {step === "SHIP" && (
+        {step === "SHIP" && serialCount > 0 && (
+          <label>
+            Quét {serialCount} serial
+            <textarea
+              name="serials"
+              rows={3}
+              required
+              placeholder="Mỗi serial một dòng"
+            />
+          </label>
+        )}
+        {step === "SHIP" && !order.shipments[0]?.providerShipmentId && (
           <>
             <div className="adm-grid">
               <Code name="carrierCode" label="Mã đơn vị vận chuyển" />

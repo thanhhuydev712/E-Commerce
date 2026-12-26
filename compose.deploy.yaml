@@ -36,8 +36,7 @@ services:
       PASSWORD_RECOVERY_ENABLED: ${PASSWORD_RECOVERY_ENABLED:-false}
       DATABASE_TLS_REQUIRED: "true"
       TRUST_PROXY_HOPS: "1"
-      STRIPE_SECRET_KEY: ""
-      STRIPE_WEBHOOK_SECRET: ""
+      STRIPE_LIVE_ENABLED: "false"
       MEDIA_ROOT: /app/api/.local-media
     volumes:
       - media_data:/app/api/.local-media

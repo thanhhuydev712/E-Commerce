@@ -6,6 +6,7 @@ export function validateEnvironment(input: Record<string, unknown>) {
     'INTERACTIVE_DEMO',
     'CUSTOMER_ACCOUNTS_ENABLED',
     'COD_CHECKOUT_ENABLED',
+    'STRIPE_LIVE_ENABLED',
     'STAFF_PORTAL',
     'PASSWORD_RECOVERY_ENABLED',
     'DATABASE_TLS_REQUIRED',
@@ -75,7 +76,20 @@ export function validateEnvironment(input: Record<string, unknown>) {
   )
     throw new Error('Verified database TLS and a root CA are required');
   if (
+    result.STRIPE_LIVE_ENABLED &&
+    (!(result.COD_CHECKOUT_ENABLED || result.STAFF_PORTAL) ||
+      result.NODE_ENV !== 'production' ||
+      typeof input.STRIPE_SECRET_KEY !== 'string' ||
+      !input.STRIPE_SECRET_KEY.startsWith('sk_live_') ||
+      typeof input.STRIPE_WEBHOOK_SECRET !== 'string' ||
+      !input.STRIPE_WEBHOOK_SECRET.startsWith('whsec_'))
+  )
+    throw new Error(
+      'Stripe live requires isolated production commerce or staff configuration and live credentials',
+    );
+  if (
     result.PREVIEW_READ_ONLY &&
+    !result.STRIPE_LIVE_ENABLED &&
     (input.STRIPE_SECRET_KEY || input.STRIPE_WEBHOOK_SECRET)
   )
     throw new Error('Stripe credentials must be absent in read-only preview');
@@ -121,7 +135,7 @@ export function validateEnvironment(input: Record<string, unknown>) {
     throw new Error('Production origins must use HTTPS');
   result.ALLOWED_ORIGINS = origins.join(',');
   for (const [name, prefix] of [
-    ['STRIPE_SECRET_KEY', 'sk_test_'],
+    ['STRIPE_SECRET_KEY', result.STRIPE_LIVE_ENABLED ? 'sk_live_' : 'sk_test_'],
     ['STRIPE_WEBHOOK_SECRET', 'whsec_'],
   ]) {
     if (
@@ -129,7 +143,7 @@ export function validateEnvironment(input: Record<string, unknown>) {
       (typeof input[name] !== 'string' ||
         !String(input[name]).startsWith(prefix))
     )
-      throw new Error(`Invalid ${name}; only Stripe test mode is supported`);
+      throw new Error(`Invalid ${name}; credential prefix does not match mode`);
   }
   if (
     input.STOREFRONT_URL !== undefined &&

@@ -1,0 +1,54 @@
+{
+  "date": "2026-12-26T15:35:44.222Z",
+  "scope": "Local execution of the Docker job steps on Linux containers. No GitHub Actions run or AWS deployment.",
+  "checks": [
+    "AWS Compose override validates and replaces local logging options",
+    "dedicated TLS PostgreSQL ready",
+    "separate migration owner and SELECT-only runtime role",
+    "fresh migrations verify PostgreSQL TLS",
+    "seed sample catalog using assets from the frontend image",
+    "repeat migration verifies existing SQL checksums without changing schema",
+    "production API/frontend/Nginx healthy",
+    "HTTPS validates the expected CA and rejects a wrong CA",
+    "preview blocks mutations/private data, Swagger and external readiness",
+    "runtime database rejects INSERT (42501)",
+    "PostgreSQL driver rejects a wrong database CA",
+    "Prisma migration driver rejects a wrong database CA",
+    "restore into a second database and volume preserves catalog/media",
+    "recreating application containers preserves database and media volumes"
+  ],
+  "result": "passed",
+  "restore": {
+    "products": 183,
+    "mediaFilesDigest": "1ee590f22b1157f7f9f34a249922554fecaa6af0c6fd62f5d49088de41948590",
+    "seconds": 9.836,
+    "databaseDumpSha256": "6fc627482cc3f8f7a91746390b3f78d77301c530296101f7a83115db9087fab2"
+  },
+  "seconds": 103.477,
+  "source": {
+    "baseCommit": "6b7f74f",
+    "workingTreeFileCount": 863,
+    "workingTreeSha256": "f42be8ea9009ab978f874ebdca12d218c5c47aa792e59044143377a72bd40c76"
+  },
+  "engine": "Docker 29.5.2, linux/amd64",
+  "images": {
+    "api": "sha256:af4d0df7e11f659c37088ff0d0804d7cc29eae4dad3fe3ac0b83e81c78244c78",
+    "tools": "sha256:d84e650275fb2f791c01b3018fffc308861c467f86160e2d604ad3a73a41a882",
+    "frontend": "sha256:2f35c4ee62d9993594c46f5d93d3179bc17734ce80ea2d3f098e65b10f78f5ce"
+  },
+  "smoke": {
+    "passed": true,
+    "products": 183,
+    "media": true,
+    "originGuard": true
+  },
+  "certificatePermissions": {
+    "passed": true,
+    "mode": "0600"
+  },
+  "releaseManifestTests": {
+    "passed": 3
+  },
+  "startupObservation": "Before seeding a new database, frontend root health requests logged missing storefront presentation fields. Seed and provision the storefront presentation before directing traffic.",
+  "cleanup": "Disposable containers, networks and volumes removed"
+}

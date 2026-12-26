@@ -1,5 +1,6 @@
 import 'reflect-metadata';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
 import { Client } from 'pg';
@@ -311,7 +312,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
       id: string,
       action: string,
       version: number,
-      extra: Record<string, string> = {},
+      extra: Record<string, unknown> = {},
       auth = manager,
     ) =>
       http()
@@ -634,6 +635,313 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         balanceId: balances[1].id,
         quantity: 2,
       });
+    });
+    it('receives serials, creates a GHN waybill, and handles warranty and a returned unit', async () => {
+      const warehouse = await prisma.warehouse.create({
+        data: {
+          code: 'GHN_TEST',
+          name: 'GHN fixture',
+          status: 'ACTIVE',
+          addressSnapshot: {},
+        },
+      });
+      const variant = await prisma.productVariant.findUniqueOrThrow({
+        where: { id: variantId },
+      });
+      const serialSku = await prisma.productVariant.create({
+        data: {
+          productId: variant.productId,
+          sku: 'PHASE4-SERIAL',
+          optionSignature: 'phase4-serial',
+          name: 'Serial fixture',
+          status: 'ACTIVE',
+          variantPrices: { create: { currencyCode: 'VND', amount: 1000000n } },
+        },
+      });
+      const staff = (path: string, data: object) =>
+        http()
+          .post('/api/v1/admin/store/' + path)
+          .set('Authorization', 'Bearer ' + manager)
+          .send(data);
+      const receive = {
+        warehouseId: warehouse.id,
+        variantId: serialSku.id,
+        serials: ['PHASE4-00001'],
+        months: 24,
+        reason: 'Fixture inbound serial',
+      };
+      await staff('serials', receive).expect(201);
+      await staff('serials', receive).expect(409);
+      await me('put', 'cart')
+        .send({
+          lines: [
+            { variantId, quantity: 0 },
+            { variantId: serialSku.id, quantity: 1 },
+          ],
+        })
+        .expect(200);
+      const quote = await me('post', 'checkout/quote')
+        .send({
+          customer: 'Buyer',
+          phone: '0900000000',
+          address: 'Fixture address',
+        })
+        .expect(201);
+      const result = await me('post', 'orders')
+        .set('Idempotency-Key', randomUUID())
+        .send({ quoteId: quote.body.data.id, method: 'COD' })
+        .expect(201);
+      const { id, total } = result.body.data as { id: string; total: string };
+      await change(id, 'PACK', 0).expect(201);
+      const parcel = await prisma.shipment.findFirstOrThrow({
+        where: { orderId: id },
+      });
+      const config = app.get(ConfigService);
+      for (const [key, value] of Object.entries({
+        GHN_MODE: 'test',
+        GHN_TOKEN: 'fixture',
+        GHN_SHOP_ID: '918273',
+        GHN_WAREHOUSE_CODE: warehouse.code,
+      }))
+        config.set(key, value);
+      let rejectFirstRequest = true;
+      let loseFirstResponse = true;
+      let wrongCod = false;
+      const realFetch = globalThis.fetch;
+      const ghn = vi
+        .spyOn(globalThis, 'fetch')
+        .mockImplementation(async (input, options) => {
+          const url = new URL(input instanceof Request ? input.url : input);
+          if (url.hostname !== 'dev-online-gateway.ghn.vn')
+            return realFetch(input, options);
+          if (options?.method === 'POST') {
+            if (typeof options.body !== 'string')
+              throw Error('Expected JSON body');
+            expect(JSON.parse(options.body)).toMatchObject({
+              client_order_code: parcel.number,
+              cod_amount: Number(total),
+              is_new_to_address: true,
+            });
+            if (rejectFirstRequest) {
+              rejectFirstRequest = false;
+              return Response.json(
+                { code: 400, code_message: 'PHONE_INVALID' },
+                { status: 400 },
+              );
+            }
+            if (loseFirstResponse) {
+              loseFirstResponse = false;
+              throw Error('Provider response lost');
+            }
+            return Response.json({ code: 200, data: { order_code: 'GHN123' } });
+          }
+          return Response.json({
+            code: 200,
+            data: {
+              order_code: 'GHN123',
+              client_order_code: parcel.number,
+              status: 'delivering',
+              cod_amount: wrongCod ? 1 : Number(total),
+            },
+          });
+        });
+      try {
+        const body = {
+          version: 1,
+          province: 'Hà Nội',
+          ward: 'Phường thử',
+          weight: 800,
+          length: 25,
+          width: 20,
+          height: 15,
+        };
+        await staff('orders/' + id + '/ghn', { ...body, weight: 700 }).expect(
+          400,
+        );
+        await staff('orders/' + id + '/ghn', body).expect(503);
+        await staff('orders/' + id + '/ghn', { ...body, weight: 900 }).expect(
+          409,
+        );
+        await staff('orders/' + id + '/ghn', body).expect(201);
+        await staff('orders/' + id + '/ghn', body).expect(201);
+        expect(
+          ghn.mock.calls.filter(([url]) =>
+            (url instanceof Request ? url.url : url.toString()).endsWith(
+              '/create',
+            ),
+          ),
+        ).toHaveLength(3);
+        wrongCod = true;
+        await staff('orders/' + id + '/ghn/sync', {}).expect(409);
+        wrongCod = false;
+        await staff('orders/' + id + '/ghn/sync', {}).expect(201);
+        await staff('orders/' + id + '/ghn/sync', {}).expect(201);
+      } finally {
+        ghn.mockRestore();
+      }
+      expect(
+        await prisma.shipmentEvent.count({
+          where: { shipmentId: parcel.id, status: 'GHN_DELIVERING' },
+        }),
+      ).toBe(1);
+      await change(id, 'SHIP', 1).expect(409);
+      const held = await prisma.inventoryBalance.findUniqueOrThrow({
+        where: {
+          warehouseId_variantId: {
+            warehouseId: warehouse.id,
+            variantId: serialSku.id,
+          },
+        },
+      });
+      await prisma.inventoryBalance.update({
+        where: { id: held.id },
+        data: { reserved: 0 },
+      });
+      await change(id, 'SHIP', 1, { serials: ['PHASE4-00001'] }).expect(409);
+      expect(
+        await prisma.serialUnit.findFirstOrThrow({
+          where: { variantId: serialSku.id },
+        }),
+      ).toMatchObject({ status: 'IN_STOCK' });
+      await prisma.inventoryBalance.update({
+        where: { id: held.id },
+        data: { reserved: held.reserved },
+      });
+      await change(id, 'SHIP', 1, { serials: ['PHASE4-00001'] }).expect(201);
+      await change(id, 'DELIVER', 2, { amount: total }).expect(201);
+      await change(id, 'SETTLE', 3, {
+        amount: total,
+        reference: 'TEST-SERIAL-COD',
+      }).expect(201);
+      const serial = await prisma.serialUnit.findFirstOrThrow({
+        where: { variantId: serialSku.id },
+      });
+      const itemId = serial.currentOrderItemId!;
+      expect(serial.warrantyEnd).toBeInstanceOf(Date);
+      const issue = {
+        serialId: serial.id,
+        itemId,
+        reason: 'Fixture warranty request',
+      };
+      await me('post', 'after-sales/warranty', other).send(issue).expect(409);
+      const warranty = await me('post', 'after-sales/warranty')
+        .send(issue)
+        .expect(201);
+      await me('post', 'after-sales/returns')
+        .send({ ...issue, quantity: 1 })
+        .expect(409);
+      const claim = await prisma.warrantyClaim.findUniqueOrThrow({
+        where: { id: warranty.body.data.id },
+      });
+      await staff('after-sales/warranty/' + claim.id, {
+        updatedAt: claim.updatedAt.toISOString(),
+        status: 'REJECTED',
+        note: 'Fixture rejection',
+      }).expect(201);
+      const returned = await me('post', 'after-sales/returns')
+        .send({ ...issue, quantity: 1 })
+        .expect(201);
+      await me('post', 'after-sales/returns')
+        .send({ ...issue, quantity: 1 })
+        .expect(409);
+      const returnId = returned.body.data.id as string;
+      for (const status of ['APPROVED', 'RECEIVED', 'INSPECTED']) {
+        const row = await prisma.returnRequest.findUniqueOrThrow({
+          where: { id: returnId },
+        });
+        await staff('after-sales/returns/' + returnId, {
+          updatedAt: row.updatedAt.toISOString(),
+          status,
+          note: 'Fixture return',
+          ...(status === 'INSPECTED'
+            ? { disposition: 'QUARANTINE', serialNumber: serial.serialNumber }
+            : {}),
+        }).expect(201);
+      }
+      const refund = await prisma.refund.findFirstOrThrow({
+        where: { returnRequestId: returnId },
+      });
+      const input = {
+        amount: refund.amount.toString(),
+        reference: 'RETURN-COD-0001',
+      };
+      await staff('refunds/' + refund.id, input).expect(201);
+      await staff('refunds/' + refund.id, input).expect(201);
+      expect(
+        await prisma.paymentTransaction.count({
+          where: { refundId: refund.id },
+        }),
+      ).toBe(1);
+      expect(
+        await prisma.returnRequest.findUnique({ where: { id: returnId } }),
+      ).toMatchObject({ status: 'CLOSED' });
+      expect(
+        await prisma.inventoryBalance.findFirst({
+          where: { variantId: serialSku.id },
+        }),
+      ).toMatchObject({ onHand: 1, unavailable: 1, reserved: 0 });
+      expect(
+        await prisma.serialUnit.findUnique({ where: { id: serial.id } }),
+      ).toMatchObject({ status: 'RETURNED', currentOrderItemId: null });
+    });
+    it('creates a zero-collection exchange for the same SKU and closes after delivery', async () => {
+      const shipped = await prisma.shipment.findFirstOrThrow({
+        where: { trackingNumber: 'TRK-002' },
+      });
+      const order = await prisma.order.findUniqueOrThrow({
+        where: { id: shipped.orderId },
+        include: { orderItems: { include: { stockReservations: true } } },
+      });
+      const item = order.orderItems[0];
+      const balanceId = item.stockReservations[0].balanceId;
+      await prisma.inventoryBalance.update({
+        where: { id: balanceId },
+        data: { onHand: { increment: 2 }, version: { increment: 1 } },
+      });
+      const req = await me('post', 'after-sales/returns')
+        .send({
+          itemId: item.id,
+          quantity: 1,
+          reason: 'Fixture exchange',
+          resolution: 'REPLACEMENT',
+        })
+        .expect(201);
+      const returnId = req.body.data.id as string;
+      for (const status of ['APPROVED', 'RECEIVED', 'INSPECTED']) {
+        const row = await prisma.returnRequest.findUniqueOrThrow({
+          where: { id: returnId },
+        });
+        await http()
+          .post('/api/v1/admin/store/after-sales/returns/' + returnId)
+          .set('Authorization', 'Bearer ' + manager)
+          .send({
+            updatedAt: row.updatedAt.toISOString(),
+            status,
+            note: 'Fixture inspected',
+            disposition: status === 'INSPECTED' ? 'QUARANTINE' : undefined,
+          })
+          .expect(201);
+      }
+      const linked = await prisma.orderLink.findFirstOrThrow({
+        where: { returnRequestId: returnId },
+        include: { targetOrder: true },
+      });
+      expect(linked.targetOrder.grandTotal).toBe(0n);
+      expect(
+        await prisma.refund.count({ where: { returnRequestId: returnId } }),
+      ).toBe(0);
+      await me('post', 'orders/' + linked.targetOrderId + '/cancel').expect(
+        409,
+      );
+      await change(linked.targetOrderId, 'PACK', 0).expect(201);
+      await change(linked.targetOrderId, 'SHIP', 1, {
+        carrierCode: 'FIXTURE',
+        trackingNumber: 'EXCHANGE-01',
+      }).expect(201);
+      await change(linked.targetOrderId, 'DELIVER', 2).expect(201);
+      expect(
+        await prisma.returnRequest.findUnique({ where: { id: returnId } }),
+      ).toMatchObject({ status: 'CLOSED' });
     });
   },
 );

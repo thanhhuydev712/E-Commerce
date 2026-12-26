@@ -7,6 +7,7 @@ import { api } from "@/src/catalog/api-client";
 import { money } from "@/src/catalog/model";
 import { useApiResource } from "@/src/hooks/use-api-resource";
 import { Action, Badge, Status, useList, date, labels } from "./common";
+import { GhnActions } from "./phase4";
 import { Fulfillment } from "./fulfillment";
 
 const base = "/admin/store/orders";
@@ -30,7 +31,7 @@ type Row = {
   status: string;
   customerEmailSnapshot: string;
   grandTotal: string;
-  method?: "COD" | "STRIPE" | null;
+  method?: "COD" | "STRIPE" | "REPLACEMENT" | null;
   payment: { status: string } | null;
   shipments: Tracking[];
 };
@@ -44,11 +45,12 @@ type Recipient = {
 };
 export type OrderDetail = {
   number: string;
-  method: "COD" | "STRIPE" | null;
+  method: "COD" | "STRIPE" | "REPLACEMENT" | null;
   version: number;
   status: string;
   grandTotal: string;
   express: boolean;
+  ghnEnabled?: boolean;
   subtotal: string;
   discountTotal: string;
   shippingTotal: string;
@@ -60,6 +62,12 @@ export type OrderDetail = {
   orderAddresses: Recipient[];
   orderItems: {
     skuSnapshot: string;
+    variant?: { trackSerial: boolean };
+    serialUnits?: {
+      serialNumber: string;
+      status: string;
+      warrantyEnd: string | null;
+    }[];
     productNameSnapshot: string;
     quantity: number;
     lineTotal: string;
@@ -72,6 +80,15 @@ export type OrderDetail = {
   shipments: (Tracking & {
     number: string;
     shippedAt: string | null;
+    providerShipmentId?: string | null;
+    ghnRequest?: {
+      province: string;
+      ward: string;
+      weight: number;
+      length: number;
+      width: number;
+      height: number;
+    } | null;
     deliveredAt: string | null;
     shipmentEvents: {
       status: string;
@@ -92,6 +109,8 @@ function PaymentBadge({
   method,
 }: Pick<Row, "payment" | "shipments" | "method">) {
   if (!payment) return null;
+  if (method === "REPLACEMENT")
+    return <span className="adm-badge">Không thu tiền</span>;
   const delivered = shipments.some((s) => s.status === "DELIVERED");
   if (payment.status === "PENDING")
     return delivered && method !== "STRIPE" ? (
@@ -99,7 +118,8 @@ function PaymentBadge({
     ) : (
       <span className="adm-badge">Chờ thanh toán</span>
     );
-  if (delivered && method==="COD" && payment.status === "PAID") return <Badge value="SETTLED" />;
+  if (delivered && method === "COD" && payment.status === "PAID")
+    return <Badge value="SETTLED" />;
   return <Badge value={payment.status} />;
 }
 export function Orders({ permissions }: { permissions: string[] }) {
@@ -162,7 +182,10 @@ export function Orders({ permissions }: { permissions: string[] }) {
               {row.shipments.map((s, i) => (
                 <Badge key={i} value={s.status} />
               ))}
-              {row.method==="STRIPE" && <span className="adm-badge">Stripe</span>}<PaymentBadge {...row} />
+              {row.method === "STRIPE" && (
+                <span className="adm-badge">Stripe</span>
+              )}
+              <PaymentBadge {...row} />
             </span>
             <b>{money(row.grandTotal)}</b>
             <ChevronDown
@@ -198,7 +221,10 @@ function Detail({
   if (!d) return <Status resource={resource} />;
   const recipient = d.orderAddresses[0];
   const print =
-    (d.method === "COD" || (d.method === "STRIPE" && d.payment?.status === "PAID" && d.payment.capturedAmount===d.grandTotal)) &&
+    (d.method === "COD" ||
+      ((d.method === "STRIPE" || d.method === "REPLACEMENT") &&
+        d.payment?.status === "PAID" &&
+        d.payment.capturedAmount === d.grandTotal)) &&
     !!recipient &&
     d.shipments.length === 1 &&
     ["READY", "SHIPPED"].includes(d.shipments[0].status);
@@ -236,7 +262,9 @@ function Detail({
                 ? "Thu hộ khi giao hàng"
                 : d.method === "STRIPE"
                   ? "Stripe"
-                  : "Thanh toán"}
+                  : d.method === "REPLACEMENT"
+                    ? "Đổi hàng miễn phí"
+                    : "Thanh toán"}
             </h3>
             <PaymentBadge {...d} />
           </div>
@@ -287,7 +315,16 @@ function Detail({
                 <td>
                   {item.productNameSnapshot}
                   <br />
-                  <span className="adm-muted">{item.skuSnapshot}</span>
+                  <span className="adm-muted">
+                    {item.skuSnapshot}
+                    {item.serialUnits?.length ? (
+                      <p>
+                        {item.serialUnits
+                          .map((unit) => unit.serialNumber)
+                          .join(", ")}
+                      </p>
+                    ) : null}
+                  </span>
                 </td>
                 <td>{item.quantity}</td>
                 <td>
@@ -339,7 +376,12 @@ function Detail({
           )}
         </section>
       ))}
-      {d.method === "COD" && (
+      {permissions.includes("orders.fulfill") && (
+        <GhnActions path={path} order={d} reload={reload} />
+      )}
+      {(d.method === "COD" ||
+        d.method === "STRIPE" ||
+        d.method === "REPLACEMENT") && (
         <Fulfillment
           path={path}
           order={d}
@@ -431,7 +473,13 @@ function PackingSlip({
           ))}
         </tbody>
       </table>
-      <h2>{order.method==="STRIPE"?"Đã thanh toán qua Stripe · Không thu tiền khi giao":<>Thu hộ COD · {money(order.grandTotal)}</>}</h2>
+      <h2>
+        {order.method !== "COD" ? (
+          "Không thu tiền khi giao"
+        ) : (
+          <>Thu hộ COD · {money(order.grandTotal)}</>
+        )}
+      </h2>
     </section>
   );
 }

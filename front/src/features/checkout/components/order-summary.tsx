@@ -48,7 +48,7 @@ export function OrderSummary({
         <dd>{money(total)}</dd>
       </div>
       <small>
-        <CheckoutContent cod="Thanh toán khi nhận hàng (COD)">
+        <CheckoutContent cod="Xác nhận giá và phí giao hàng khi đặt đơn">
           Giá demo · Không phát sinh giao dịch thật
         </CheckoutContent>
       </small>

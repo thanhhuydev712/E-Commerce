@@ -75,7 +75,7 @@ async function ConnectedStore({ children }: { children: React.ReactNode }) {
             aria-label="Phạm vi trải nghiệm"
           >
             {codCheckoutEnabled
-              ? "Đặt hàng COD · Thanh toán khi nhận hàng · Theo dõi giao hàng trong tài khoản"
+              ? "Theo dõi đơn hàng, vận chuyển và hậu mãi trong tài khoản"
               : customerAccountsEnabled
                 ? "Dữ liệu sản phẩm minh họa · Mở tài khoản, giỏ hàng và lưu PC · Chưa nhận đơn hoặc thanh toán."
                 : interactiveDemo

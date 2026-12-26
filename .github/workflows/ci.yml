@@ -76,7 +76,7 @@ jobs:
           npm test
       - name: Isolated accounts, staff, orders and inventory
         working-directory: api
-        run: TEST_DATABASE_URL="$DATABASE_URL" npm run test:e2e -- customer-accounts identity staff-portal storefront catalog
+        run: TEST_DATABASE_URL="$DATABASE_URL" npm run test:e2e -- customer-accounts identity staff-portal storefront catalog stripe
       - name: Release manifest contracts
         run: node --test infra/scripts/release.test.mjs
       - name: Frontend — install, lint, format, build

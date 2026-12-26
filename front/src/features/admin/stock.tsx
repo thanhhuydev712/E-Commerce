@@ -1,4 +1,5 @@
 "use client";
+import { SerialInventory } from "./phase4";
 import { useState, useRef } from "react";
 import { api } from "@/src/catalog/api-client";
 import { useApiResource } from "@/src/hooks/use-api-resource";
@@ -244,7 +245,13 @@ function Adjustment({
     </div>
   );
 }
-export function Stock({ adjust }: { adjust: boolean }) {
+export function Stock({
+  adjust,
+  serial = false,
+}: {
+  adjust: boolean;
+  serial?: boolean;
+}) {
   const warehouses = useApiResource<Warehouse[]>(base + "warehouses");
   const [id, choose] = useState(""),
     [version, refresh] = useState(0);
@@ -304,6 +311,7 @@ export function Stock({ adjust }: { adjust: boolean }) {
           warehouses={warehouses.data}
           warehouse={warehouse}
           adjust={adjust}
+          serial={serial}
           done={() => refresh(version + 1)}
         />
       )}
@@ -314,11 +322,13 @@ function StockData({
   warehouses,
   warehouse,
   adjust,
+  serial,
   done,
 }: {
   warehouses: Warehouse[];
   warehouse?: Warehouse;
   adjust: boolean;
+  serial: boolean;
   done: () => void;
 }) {
   const variants = useList<Variant>("/admin/store/variants", "", 8);
@@ -372,6 +382,15 @@ function StockData({
             done={done}
           />
         )}
+      {warehouse && variant && (variant.trackSerial || serial) && (
+        <SerialInventory
+          key={warehouse.id + variant.id}
+          variantId={variant.id}
+          warehouseId={warehouse.id}
+          receive={serial && warehouse.status === "ACTIVE"}
+          refresh={done}
+        />
+      )}
       <Ledger key={filter} filter={filter} name={name} />
     </>
   );

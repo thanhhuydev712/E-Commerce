@@ -1,0 +1,6 @@
+# Apply to the dedicated customer or staff stack after its own overlays.
+# Load Stripe credentials from that stack's runtime.env file.
+services:
+  api:
+    environment:
+      STRIPE_LIVE_ENABLED: "true"

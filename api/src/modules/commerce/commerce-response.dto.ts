@@ -81,11 +81,13 @@ export class OrderResponseDto extends TotalsDto {
   @ApiProperty({ enum: ['processing', 'completed', 'cancelled'] })
   status: string;
   @ApiProperty() backendStatus: string;
+  @ApiProperty() canRequestReturn: boolean;
   @ApiProperty() express: boolean;
   @ApiProperty({ type: ShipmentDto, nullable: true })
   shipment: ShipmentDto | null;
   @ApiProperty({ enum: ['paid', 'pending'] }) payment: string;
-  @ApiProperty({ enum: ['COD', 'STRIPE'] }) paymentMethod: string;
+  @ApiProperty({ enum: ['COD', 'STRIPE', 'REPLACEMENT'] })
+  paymentMethod: string;
   @ApiProperty() paymentStatus: string;
   @ApiProperty({ type: Date, nullable: true }) paymentDeadline: Date | null;
   @ApiProperty() canPay: boolean;

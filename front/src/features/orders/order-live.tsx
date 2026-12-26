@@ -1,5 +1,6 @@
 "use client";
 import { label, stage, paymentLabel } from "./components/order-status";
+import { RequestAfterSales } from "@/src/features/orders/after-sales";
 import Link from "next/link";
 import { useApiResource } from "@/src/hooks/use-api-resource";
 import { useShop, type Order } from "@/src/providers/shop-provider";
@@ -94,8 +95,10 @@ export function OrderDetail({ id, section }: { id: string; section?: string }) {
         <>
           <h2>
             {order.paymentMethod === "STRIPE"
-              ? "Thanh toán Stripe test"
-              : "Thanh toán COD"}
+              ? "Thanh toán qua Stripe"
+              : order.paymentMethod === "REPLACEMENT"
+                ? "Đơn đổi hàng miễn phí"
+                : "Thanh toán COD"}
           </h2>
 
           <p>Tổng tiền: {money(order.total)}</p>
@@ -111,12 +114,26 @@ export function OrderDetail({ id, section }: { id: string; section?: string }) {
             {order.lines.map((line) => (
               <article key={line.id} className="border-b pb-3">
                 <strong>{line.name}</strong>
+                {line.serials?.map((unit) => (
+                  <p key={unit.id}>
+                    Serial {unit.serialNumber}
+                    {unit.warrantyEnd &&
+                      " · Bảo hành đến " +
+                        new Date(unit.warrantyEnd).toLocaleDateString("vi-VN", {
+                          timeZone: "UTC",
+                        })}
+                  </p>
+                ))}
                 <p>
                   {line.quantity} × {money(line.price)}
                 </p>
               </article>
             ))}
           </div>
+          {shop.codCheckoutEnabled &&
+            order.shipment?.status === "DELIVERED" && (
+              <RequestAfterSales order={order} />
+            )}
           <dl>
             <div>Tạm tính: {money(order.subtotal)}</div>
             <div>Giảm giá: {money(order.discount)}</div>

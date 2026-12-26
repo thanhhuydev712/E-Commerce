@@ -24,6 +24,7 @@ export type Order = {
   createdAt: string;
   status: "processing" | "cancelled" | "completed";
   backendStatus: string;
+  canRequestReturn?: boolean;
   express: boolean;
   shipment: {
     status: string;
@@ -34,7 +35,7 @@ export type Order = {
     shipmentEvents: { status: string; occurredAt: string }[];
   } | null;
   payment: "paid" | "pending" | "failed";
-  paymentMethod: "COD" | "STRIPE";
+  paymentMethod: "COD" | "STRIPE" | "REPLACEMENT";
   paymentStatus: string;
   paymentDeadline: string | null;
   canPay: boolean;
@@ -44,6 +45,11 @@ export type Order = {
     variantId: string;
     price: string;
     quantity: number;
+    serials?: {
+      id: string;
+      serialNumber: string;
+      warrantyEnd: string | null;
+    }[];
   }[];
   subtotal: string;
   discount: string;
@@ -360,7 +366,7 @@ function createStore(
       }
     },
     placeOrder: (data: CheckoutData) => {
-      if (limitedAccount && (!codCheckoutEnabled || data.payment !== "COD")) {
+      if (limitedAccount && !codCheckoutEnabled) {
         notify("Bản demo chưa mở đặt đơn hoặc thanh toán.");
         return Promise.resolve(null);
       }
@@ -396,7 +402,7 @@ function createStore(
             );
           notify(
             data.payment === "STRIPE"
-              ? "Đã tạo đơn, tiếp tục thanh toán Stripe test"
+              ? "Đã tạo đơn, tiếp tục thanh toán qua Stripe"
               : "Đã tạo đơn hàng COD",
           );
           return order.id;

@@ -14,6 +14,8 @@ import { ConfigService } from '@nestjs/config';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import {
   IsIn,
+  ArrayMaxSize,
+  IsArray,
   IsInt,
   IsOptional,
   Matches,
@@ -31,6 +33,11 @@ import {
   RequirePermissions,
 } from '../access/permission.guard.js';
 import { productLock } from '../catalog/catalog-locks.js';
+import {
+  shipSerials,
+  serialPattern,
+  warrantyEnd,
+} from './serial.controller.js';
 import { OrderService } from './order.service.js';
 
 const code = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
@@ -45,6 +52,11 @@ const nextStage = {
   DELIVER: 'DELIVERED',
 } as const;
 class Fulfill {
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(500)
+  @Matches(serialPattern, { each: true })
+  serials?: string[];
   @IsInt() @Min(0) version: number;
   @IsIn(Object.keys(nextStage)) action: keyof typeof nextStage;
   @IsOptional() @Matches(/\S/) @MaxLength(500) reason?: string;
@@ -140,7 +152,20 @@ export class FulfillmentController {
       where: { id },
       include: {
         payment: { include: { paymentAttempts: true } },
-        shipments: { include: { shipmentItems: true } },
+        shipments: {
+          include: {
+            shipmentItems: {
+              include: {
+                orderItem: {
+                  select: {
+                    variantId: true,
+                    variant: { select: { trackSerial: true } },
+                  },
+                },
+              },
+            },
+          },
+        },
         orderAddresses: { where: { kind: 'SHIPPING' } },
         orderItems: {
           include: {
@@ -168,18 +193,21 @@ export class FulfillmentController {
     const parcel = order.shipments[0];
     const settling = 'reference' in dto;
     const action = settling ? 'SETTLE' : dto.action;
+    const exchange = pricing?.method === 'REPLACEMENT';
+    const prepaid = pricing?.method === 'STRIPE' || exchange;
     if (
-      pricing?.method !== 'COD' ||
+      (!prepaid && pricing?.method !== 'COD') ||
       order.version !== dto.version ||
       order.shipments.length > 1 ||
       !payment ||
-      payment.status !== (settling ? 'PENDING' : 'UNPAID') ||
-      payment.capturedAmount !== 0n ||
+      payment.status !== (prepaid ? 'PAID' : settling ? 'PENDING' : 'UNPAID') ||
+      payment.capturedAmount !== (prepaid ? order.grandTotal : 0n) ||
       payment.refundedAmount !== 0n ||
       payment.amountDue !== order.grandTotal ||
       payment.currencyCode !== 'VND' ||
       order.currencyCode !== 'VND' ||
-      payment.paymentAttempts.length !== (settling ? 1 : 0)
+      (!prepaid && payment.paymentAttempts.length !== (settling ? 1 : 0)) ||
+      (prepaid && (settling || action === 'CANCEL'))
     )
       throw conflict();
     const stage =
@@ -203,7 +231,7 @@ export class FulfillmentController {
     )
       throw new BadRequestException('Vui lòng nhập lý do.');
     if (
-      (settling || action === 'DELIVER') &&
+      (settling || (!prepaid && action === 'DELIVER')) &&
       dto.amount !== order.grandTotal.toString()
     )
       throw new ConflictException('Tiền COD phải bằng tổng tiền của đơn.');
@@ -258,6 +286,14 @@ export class FulfillmentController {
         },
       });
     } else if (dto.action === 'CANCEL') {
+      if (
+        (parcel?.methodSnapshot as { ghnRequest?: unknown } | undefined)
+          ?.ghnRequest ||
+        parcel?.providerShipmentId
+      )
+        throw new ConflictException(
+          'Kiện đã gửi yêu cầu tạo vận đơn GHN. Kiểm tra vận đơn với GHN.',
+        );
       if (parcel) {
         await tx.shipment.update({
           where: { id: parcel.id },
@@ -344,7 +380,15 @@ export class FulfillmentController {
         await event(shipment.id, status);
       } else {
         const shipping = dto.action === 'SHIP';
-        if (shipping && (!dto.carrierCode || !dto.trackingNumber))
+        const requestedGhn = (parcel.methodSnapshot as { ghnRequest?: unknown })
+          .ghnRequest;
+        if (shipping && requestedGhn && !parcel.providerShipmentId)
+          throw new ConflictException('Chưa xác nhận mã vận đơn GHN.');
+        if (
+          shipping &&
+          !parcel.providerShipmentId &&
+          (!dto.carrierCode || !dto.trackingNumber)
+        )
           throw new BadRequestException(
             'Thiếu hãng vận chuyển hoặc mã vận đơn.',
           );
@@ -353,6 +397,54 @@ export class FulfillmentController {
             ...new Set(order.orderItems.map((item) => item.variant.productId)),
           ].sort())
             await productLock(tx, this.db.schema, productId);
+          if (shipping)
+            await shipSerials(
+              tx,
+              warehouseId,
+              parcel.shipmentItems,
+              dto.serials ?? [],
+              actorId,
+            );
+          else {
+            const units = await tx.serialUnit.findMany({
+              where: {
+                currentOrderItemId: { in: order.orderItems.map((i) => i.id) },
+                status: 'SOLD',
+              },
+            });
+            for (const unit of units) {
+              await tx.serialUnit.update({
+                where: { id: unit.id },
+                data: {
+                  status: 'IN_STOCK',
+                  warehouseId,
+                  currentOrderItemId: null,
+                  warrantyStart: null,
+                  warrantyEnd: null,
+                },
+              });
+              await tx.serialUnitEvent.create({
+                data: {
+                  serialUnitId: unit.id,
+                  orderItemId: unit.currentOrderItemId,
+                  actorId,
+                  kind: 'RETURNED',
+                  operationKey: operationKey + ':' + unit.id,
+                },
+              });
+            }
+            if (prepaid && !exchange)
+              await tx.refund.create({
+                data: {
+                  paymentId: payment.id,
+                  currencyCode: 'VND',
+                  amount: payment.amountDue,
+                  reason: reason!,
+                  status: 'REQUESTED',
+                  idempotencyKey: 'failed-delivery:' + id,
+                },
+              });
+          }
           for (const r of reservations) {
             const onHandDelta = shipping ? -r.quantity : r.quantity;
             const reservedDelta = shipping ? -r.quantity : 0;
@@ -401,6 +493,25 @@ export class FulfillmentController {
             });
         }
         if (dto.action === 'DELIVER') {
+          for (const item of order.orderItems) {
+            const policy = item.warrantySnapshot as {
+              startsOn?: string;
+              durationMonths?: number;
+            } | null;
+            if (policy?.durationMonths) {
+              const start =
+                policy.startsOn === 'PURCHASED' ? order.placedAt : at;
+              await tx.serialUnit.updateMany({
+                where: { currentOrderItemId: item.id, status: 'SOLD' },
+                data: {
+                  warrantyStart: start,
+                  warrantyEnd: warrantyEnd(start, policy.durationMonths),
+                },
+              });
+            }
+          }
+        }
+        if (!prepaid && dto.action === 'DELIVER') {
           await tx.paymentAttempt.create({
             data: {
               paymentId: payment.id,
@@ -422,25 +533,26 @@ export class FulfillmentController {
           where: { id: parcel.id },
           data: {
             status,
-            ...(shipping
+            ...(shipping && !parcel.providerShipmentId
               ? {
                   carrierCode: dto.carrierCode!.toUpperCase(),
                   carrierAccount: 'MANUAL',
                   trackingNumber: dto.trackingNumber!.toUpperCase(),
-                  shippedAt: at,
                 }
               : {}),
+            shippedAt: shipping ? at : undefined,
             deliveredAt: dto.action === 'DELIVER' ? at : undefined,
           },
         });
         await event(parcel.id, status, reason);
       }
     }
-    const status = settling
-      ? 'COMPLETED'
-      : action === 'RETURN'
-        ? 'CANCELLED'
-        : 'PROCESSING';
+    const status =
+      settling || (prepaid && action === 'DELIVER')
+        ? 'COMPLETED'
+        : action === 'RETURN'
+          ? 'CANCELLED'
+          : 'PROCESSING';
     await tx.order.update({
       where: { id, version: dto.version },
       data: {
@@ -451,6 +563,16 @@ export class FulfillmentController {
           : {}),
       },
     });
+    if (exchange && status === 'COMPLETED') {
+      const link = await tx.orderLink.findFirst({
+        where: { targetOrderId: id, kind: 'EXCHANGE' },
+      });
+      if (link?.returnRequestId)
+        await tx.returnRequest.update({
+          where: { id: link.returnRequestId },
+          data: { status: 'CLOSED', closedAt: at },
+        });
+    }
     if (status !== order.status)
       await tx.orderStatusHistory.create({
         data: {

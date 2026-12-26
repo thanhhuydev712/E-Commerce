@@ -472,5 +472,88 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
       expect(records).not.toContain('client_secret');
       expect(records).not.toContain('stripe@isolated.test');
     });
+    it('fulfills a prepaid order and records a provider refund only after verification', async () => {
+      const id = await place();
+      const checkout = await me(
+        'post',
+        'orders/' + id + '/stripe-checkout',
+      ).expect(200);
+      await sign(paid(sessions.get(checkout.body.data.url)!)).expect(200);
+      const buyer = await prisma.user.findUniqueOrThrow({
+        where: { email: 'stripe@isolated.test' },
+      });
+      await prisma.user.create({
+        data: {
+          email: 'phase4-admin@isolated.test',
+          passwordHash: buyer.passwordHash,
+          status: 'ACTIVE',
+          emailVerifiedAt: new Date(),
+          userRolesByUser: { create: { role: { connect: { code: 'ADMIN' } } } },
+        },
+      });
+      const login = await http()
+        .post('/api/v1/auth/login')
+        .set('Origin', 'http://localhost:3000')
+        .send({
+          email: 'phase4-admin@isolated.test',
+          password: 'StripeFixturePassword-2026!',
+        })
+        .expect(200);
+      const manager = login.body.data?.accessToken;
+      const admin = (path: string, body: object) =>
+        http()
+          .post('/api/v1/admin/store/' + path)
+          .set('Authorization', 'Bearer ' + manager)
+          .send(body);
+      const order = await prisma.order.findUniqueOrThrow({
+        where: { id },
+        include: { payment: true },
+      });
+      const step = (action: string, offset: number, extra: object = {}) =>
+        admin('orders/' + id + '/fulfill', {
+          action,
+          version: order.version + offset,
+          ...extra,
+        });
+      await step('PACK', 0).expect(201);
+      await step('SHIP', 1, {
+        carrierCode: 'TEST',
+        trackingNumber: 'PREPAID-01',
+      }).expect(201);
+      await step('FAIL', 2, { reason: 'Fixture refused delivery' }).expect(201);
+      await step('RETURN', 3, { reason: 'Fixture package returned' }).expect(
+        201,
+      );
+      const refund = await prisma.refund.findFirstOrThrow({
+        where: { paymentId: order.payment!.id },
+      });
+      const mock = vi.spyOn(gateway, 'refund').mockImplementation(
+        async (intent, amount, refundId) =>
+          ({
+            id: 're_phase4_fixture',
+            payment_intent: intent,
+            currency: 'vnd',
+            status: 'succeeded',
+            amount: Number(amount),
+            metadata: { refundId },
+          }) as Stripe.Refund,
+      );
+      try {
+        const body = { amount: refund.amount.toString() };
+        await admin('refunds/' + refund.id, body).expect(201);
+        await admin('refunds/' + refund.id, body).expect(201);
+        expect(mock).toHaveBeenCalledTimes(1);
+        expect(
+          await prisma.paymentTransaction.count({
+            where: { refundId: refund.id },
+          }),
+        ).toBe(1);
+        expect(
+          await prisma.payment.findUnique({ where: { id: refund.paymentId } }),
+        ).toMatchObject({ status: 'REFUNDED', refundedAmount: refund.amount });
+      } finally {
+        mock.mockRestore();
+      }
+    });
   },
 );

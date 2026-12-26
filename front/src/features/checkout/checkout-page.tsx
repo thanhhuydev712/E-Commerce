@@ -182,7 +182,7 @@ function CheckoutForm() {
   }, [shop.codCheckoutEnabled, shop.user, notify]);
   const [revision, refreshQuote] = useState(0);
   const [method, setMethod] = useState("standard");
-  const [payment, setPayment] = useState<"COD" | "STRIPE">("COD");
+  const [selectedPayment, setPayment] = useState<"COD" | "STRIPE">("COD");
   const [coupon, setCoupon] = useState(query.get("coupon") ?? "");
   const [appliedCoupon, setAppliedCoupon] = useState(query.get("coupon") ?? "");
   const [quoted, setQuoted] = useState<{
@@ -261,6 +261,10 @@ function CheckoutForm() {
     };
   }, [fingerprint, input, shop.user, phone, address, shop.cartPending]);
   const confirmed = quoted?.fingerprint === fingerprint ? quoted : null;
+  const payment =
+    confirmed?.methods.length === 1 && confirmed.methods[0] === "STRIPE"
+      ? "STRIPE"
+      : selectedPayment;
   const subtotal = confirmed ? BigInt(confirmed.subtotal) : totalOf(shop.cart);
   const discount = confirmed ? BigInt(confirmed.discount) : BigInt(0);
   const shipping = confirmed
@@ -526,17 +530,21 @@ function CheckoutForm() {
               </legend>
               {(
                 [
-                  [
-                    "COD",
-                    "Thanh toán khi giao hàng (COD)",
-                    "Đơn chờ xác nhận, chưa ghi nhận đã thu tiền.",
-                  ],
+                  ...(!confirmed || confirmed.methods.includes("COD")
+                    ? [
+                        [
+                          "COD",
+                          "Thanh toán khi giao hàng (COD)",
+                          "Thanh toán khi nhận được đơn hàng.",
+                        ] as const,
+                      ]
+                    : []),
                   ...(confirmed?.methods.includes("STRIPE")
                     ? [
                         [
                           "STRIPE",
-                          "Thanh toán thẻ qua Stripe (thử nghiệm)",
-                          "Đặt đơn rồi tiếp tục nhập thẻ thử nghiệm trên trang Stripe.",
+                          "Thanh toán thẻ qua Stripe",
+                          "Thanh toán trên trang Checkout do Stripe cung cấp.",
                         ] as const,
                       ]
                     : []),
@@ -558,7 +566,7 @@ function CheckoutForm() {
             </fieldset>
             <p className="rf-form-hint text-rf-small text-rf-muted">
               {shop.codCheckoutEnabled
-                ? "Thanh toán cho nhân viên giao hàng. Bạn có thể tự hủy trước khi cửa hàng đóng gói."
+                ? "Bạn có thể theo dõi đơn và thanh toán trong tài khoản."
                 : "Chỉ dùng thẻ thử nghiệm khi thanh toán Stripe."}
             </p>
           </section>

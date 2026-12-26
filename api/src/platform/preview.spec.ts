@@ -9,6 +9,7 @@ function fixture(
   passwordRecovery = false,
   customers = false,
   cod = false,
+  stripe = false,
 ) {
   const app = express();
   let calls = 0;
@@ -20,6 +21,7 @@ function fixture(
       customers,
       false,
       cod,
+      stripe,
     ),
   );
   app.use((_req, res) => {
@@ -29,6 +31,20 @@ function fixture(
   return { app, calls: () => calls };
 }
 describe('Public preview HTTP boundary', () => {
+  it('opens Stripe webhook and checkout only on an opted-in customer portal', async () => {
+    const app = fixture(true, false, true, true, true, true).app;
+    const checkout =
+      '/api/v1/me/orders/00000000-0000-0000-0000-000000000001/stripe-checkout';
+    await request(app).post('/api/v1/webhooks/stripe').expect(200);
+    await request(app).post(checkout).expect(200);
+    await request(app).get(checkout).expect(503);
+    await request(fixture(true, false, true, true, true).app)
+      .post('/api/v1/webhooks/stripe')
+      .expect(503);
+    await request(fixture(true, true, true, false, true, true).app)
+      .post('/api/v1/webhooks/stripe')
+      .expect(503);
+  });
   it('limits COD to opted-in customer order routes', async () => {
     const { app } = fixture(true, false, true, true, true);
     const path = '/api/v1/me/orders/00000000-0000-0000-0000-000000000001';

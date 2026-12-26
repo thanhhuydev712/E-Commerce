@@ -30,6 +30,8 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
+import { ConfigService } from '@nestjs/config';
+import { ghnAccount } from './ghn.controller.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard.js';
 import { CurrentUser } from '../../common/decorators/get-user.decorator.js';
@@ -108,7 +110,10 @@ const log = (
 @UseGuards(JwtAuthGuard, PermissionGuard)
 @Controller('admin/store')
 export class OperationsController {
-  constructor(@Inject(PrismaService) private readonly db: PrismaService) {}
+  constructor(
+    @Inject(PrismaService) private readonly db: PrismaService,
+    @Inject(ConfigService) private readonly config: ConfigService,
+  ) {}
   @Get('variants')
   @RequirePermissions('inventory.read')
   async variants(@Query() q: Search) {
@@ -223,13 +228,20 @@ export class OperationsController {
           placedAt: true,
           grandTotal: true,
           customerEmailSnapshot: true,
+          pricingSnapshot: true,
           payment: { select: { status: true } },
           shipments: { select: parcelFields },
         },
       }),
       this.db.order.count({ where }),
     ]);
-    return { items, total };
+    return {
+      items: items.map(({ pricingSnapshot, ...row }) => ({
+        ...row,
+        method: (pricingSnapshot as { method?: string } | null)?.method ?? null,
+      })),
+      total,
+    };
   }
   @Get('orders/:id')
   @RequirePermissions('orders.read')
@@ -271,6 +283,8 @@ export class OperationsController {
         shipments: {
           select: {
             ...parcelFields,
+            providerShipmentId: true,
+            methodSnapshot: true,
             number: true,
             shippedAt: true,
             deliveredAt: true,
@@ -299,6 +313,10 @@ export class OperationsController {
               },
             },
             skuSnapshot: true,
+            variant: { select: { trackSerial: true } },
+            serialUnits: {
+              select: { serialNumber: true, status: true, warrantyEnd: true },
+            },
             productNameSnapshot: true,
             quantity: true,
             lineTotal: true,
@@ -324,6 +342,34 @@ export class OperationsController {
     } | null;
     return {
       ...detail,
+      ghnEnabled: !!ghnAccount(this.config) && !snapshot?.express,
+      shipments: detail.shipments.map(({ methodSnapshot, ...shipment }) => {
+        const request = (
+          methodSnapshot as {
+            ghnRequest?: {
+              to_province_name: string;
+              to_ward_name: string;
+              weight: number;
+              length: number;
+              width: number;
+              height: number;
+            };
+          }
+        )?.ghnRequest;
+        return {
+          ...shipment,
+          ghnRequest: request
+            ? {
+                province: request.to_province_name,
+                ward: request.to_ward_name,
+                weight: request.weight,
+                length: request.length,
+                width: request.width,
+                height: request.height,
+              }
+            : null,
+        };
+      }),
       method: snapshot?.method ?? null,
       express: !!snapshot?.express,
       payment: payment && {

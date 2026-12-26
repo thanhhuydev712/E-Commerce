@@ -25,6 +25,7 @@ import { Catalog } from "./catalog";
 import { Stock } from "./stock";
 import { Accounts, Roles } from "./people";
 import { Coupons, Tickets, Audit, Reviews } from "./operations";
+import { AfterSalesDesk } from "./phase4";
 import { Orders } from "./orders";
 import "./admin.css";
 const tabs = [
@@ -38,6 +39,9 @@ const tabs = [
   ["reviews.manage", "Đánh giá", Star],
   ["access.read", "Phân quyền", ShieldCheck],
   ["audit.read", "Nhật ký", History],
+  ["warranty.manage", "Bảo hành", ShieldCheck],
+  ["returns.manage", "Đổi trả", Boxes],
+  ["refunds.manage", "Hoàn tiền", ReceiptText],
 ] as const;
 export function AdminOverview() {
   const shop = useShop();
@@ -159,7 +163,10 @@ function Workspace({ user }: { user: User }) {
             <Catalog permissions={user.permissions} notify={shop.notify} />
           )}
           {tab[0] === "inventory.read" && (
-            <Stock adjust={can("inventory.adjust")} />
+            <Stock
+              adjust={can("inventory.adjust")}
+              serial={can("inventory.serial")}
+            />
           )}
           {tab[0] === "accounts.read" && (
             <Accounts user={user} grant={admin && can("access.read")} />
@@ -172,6 +179,9 @@ function Workspace({ user }: { user: User }) {
           {tab[0] === "support.manage" && <Tickets />}
           {tab[0] === "reviews.manage" && <Reviews />}
           {tab[0] === "audit.read" && <Audit />}
+          {tab[0] === "warranty.manage" && <AfterSalesDesk kind="warranty" />}
+          {tab[0] === "returns.manage" && <AfterSalesDesk kind="returns" />}
+          {tab[0] === "refunds.manage" && <AfterSalesDesk kind="refunds" />}
         </div>
         <details className="adm-panel">
           <summary>Đổi mật khẩu của tôi</summary>

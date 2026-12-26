@@ -130,6 +130,7 @@ export function configureHttp(app: INestApplication) {
       config.get<boolean>('CUSTOMER_ACCOUNTS_ENABLED', false),
       config.get<boolean>('STAFF_PORTAL', false),
       config.get<boolean>('COD_CHECKOUT_ENABLED', false),
+      config.get<boolean>('STRIPE_LIVE_ENABLED', false),
     ),
   );
   app.useGlobalPipes(

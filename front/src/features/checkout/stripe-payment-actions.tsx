@@ -48,11 +48,11 @@ export function StripePaymentActions({
           }
         }}
       >
-        {pending ? "Đang mở Stripe…" : "Tiếp tục thanh toán Stripe test"}
+        {pending ? "Đang mở Stripe…" : "Tiếp tục thanh toán qua Stripe"}
       </button>
       <p className="text-rf-small">
-        Bạn sẽ nhập thẻ thử nghiệm trên trang Stripe. Đơn được xác nhận khi
-        backend kiểm tra thanh toán.
+        Nhập thông tin thẻ trên Stripe. Cửa hàng xác nhận đơn sau khi kiểm tra
+        thanh toán.
       </p>
       {error && <p role="alert">{error}</p>}
     </div>

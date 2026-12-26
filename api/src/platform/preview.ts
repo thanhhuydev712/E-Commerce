@@ -8,6 +8,7 @@ export function previewBoundary(
   customers = false,
   staff = false,
   cod = false,
+  stripe = false,
 ): RequestHandler {
   return (request, response, next) => {
     const publicRead =
@@ -75,6 +76,24 @@ export function previewBoundary(
             /^\/api\/v1\/me\/(?:checkout\/quote|orders(?:\/[0-9a-fA-F-]{36}\/cancel)?)\/?$/.test(
               request.path,
             )))) ||
+      (cod &&
+        customers &&
+        !interactiveDemo &&
+        ((request.method === 'GET' &&
+          request.path === '/api/v1/me/after-sales') ||
+          (request.method === 'POST' &&
+            [
+              '/api/v1/me/after-sales/warranty',
+              '/api/v1/me/after-sales/returns',
+            ].includes(request.path)))) ||
+      (stripe &&
+        cod &&
+        customers &&
+        !interactiveDemo &&
+        request.method === 'POST' &&
+        /^\/api\/v1\/(?:webhooks\/stripe|me\/orders\/[0-9a-fA-F-]{36}\/stripe-checkout)\/?$/.test(
+          request.path,
+        )) ||
       staffRoute ||
       accountRoute ||
       !enabled ||

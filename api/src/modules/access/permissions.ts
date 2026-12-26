@@ -17,6 +17,10 @@ export const PERMISSIONS = {
   'catalog.write': 'Manage and publish catalog data',
   'pricing.write': 'Manage VND prices and tax metadata',
   'media.write': 'Upload and inspect catalog media',
+  'inventory.serial': 'Receive products by serial number',
+  'warranty.manage': 'Review and service warranty claims',
+  'returns.manage': 'Approve, receive and inspect returns',
+  'refunds.manage': 'Approve and reconcile refunds',
   'inventory.read': 'Read warehouse balances and movements',
   'inventory.adjust': 'Create warehouses and adjust stock with audit',
 } as const;

@@ -6,16 +6,22 @@ import {
 import { ConfigService } from '@nestjs/config';
 import Stripe from 'stripe';
 
-/** Provider calls always run outside database transactions. Test mode only. */
+/** Provider calls always run outside database transactions. */
 @Injectable()
 export class StripeGateway {
   private client?: Stripe;
   private account?: Promise<string>;
   constructor(@Inject(ConfigService) private readonly config: ConfigService) {}
+  get mode() {
+    return this.config.get<boolean>('STRIPE_LIVE_ENABLED') ? 'LIVE' : 'TEST';
+  }
   get enabled() {
     return (
-      !this.config.get<boolean>('PREVIEW_READ_ONLY') &&
-      !!this.config.get<string>('STRIPE_SECRET_KEY')?.startsWith('sk_test_') &&
+      (this.mode === 'LIVE' ||
+        !this.config.get<boolean>('PREVIEW_READ_ONLY')) &&
+      !!this.config
+        .get<string>('STRIPE_SECRET_KEY')
+        ?.startsWith(this.mode === 'LIVE' ? 'sk_live_' : 'sk_test_') &&
       !!this.config.get<string>('STRIPE_WEBHOOK_SECRET')?.startsWith('whsec_')
     );
   }
@@ -23,7 +29,7 @@ export class StripeGateway {
     if (!this.enabled)
       throw new ServiceUnavailableException({
         code: 'STRIPE_TEST_NOT_READY',
-        message: 'Stripe test configuration is incomplete',
+        message: 'Stripe configuration is incomplete',
       });
   }
   private sdk() {
@@ -97,6 +103,19 @@ export class StripeGateway {
       },
       { idempotencyKey: input.key },
     );
+  }
+  refund(intent: string, amount: bigint, id: string, key: string) {
+    return this.sdk().refunds.create(
+      {
+        payment_intent: intent,
+        amount: Number(amount),
+        metadata: { refundId: id },
+      },
+      { idempotencyKey: key },
+    );
+  }
+  retrieveRefund(id: string) {
+    return this.sdk().refunds.retrieve(id);
   }
   retrieve(id: string) {
     return this.sdk().checkout.sessions.retrieve(id);

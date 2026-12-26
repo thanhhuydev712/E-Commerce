@@ -23,6 +23,20 @@ const labels: Record<string, string> = {
   FAILED: "Giao chưa thành công",
   RETURNED: "Đã hoàn về kho",
   DELIVERED: "Đã giao",
+  GHN_READY_TO_PICK: "GHN chờ lấy hàng",
+  GHN_PICKING: "GHN đang lấy hàng",
+  GHN_PICKED: "GHN đã lấy hàng",
+  GHN_STORING: "GHN đang lưu kho",
+  GHN_TRANSPORTING: "GHN đang vận chuyển",
+  GHN_DELIVERING: "GHN đang giao",
+  GHN_DELIVERED: "GHN báo đã giao",
+  GHN_DELIVERY_FAIL: "GHN báo giao thất bại",
+  GHN_WAITING_TO_RETURN: "GHN chờ hoàn",
+  GHN_RETURN: "GHN đang hoàn hàng",
+  GHN_RETURNED: "GHN báo đã hoàn",
+  GHN_CANCEL: "GHN báo hủy",
+  GHN_LOST: "GHN báo thất lạc",
+  GHN_DAMAGE: "GHN báo hư hỏng",
 };
 export const label = (value: string) => labels[value] ?? value;
 export const stage = (order: Order) =>
@@ -32,17 +46,23 @@ export const stage = (order: Order) =>
       : (order.shipment?.status ?? order.backendStatus),
   );
 export const paymentLabel = (order: Order) =>
-  order.payment === "paid"
-    ? "Đã thanh toán"
-    : order.status === "cancelled"
-      ? "Không cần thanh toán"
-      : order.paymentMethod === "COD"
-        ? order.shipment?.status === "DELIVERED"
-          ? "Đã thu tiền khi giao hàng"
-          : "Thanh toán khi nhận hàng"
-        : order.payment === "failed"
-          ? "Thanh toán thất bại"
-          : "Chờ thanh toán";
+  order.paymentMethod === "REPLACEMENT"
+    ? "Không thu tiền khi giao"
+    : order.paymentStatus === "REFUNDED"
+      ? "Đã hoàn tiền"
+      : order.paymentStatus === "PARTIALLY_REFUNDED"
+        ? "Đã hoàn tiền một phần"
+        : order.payment === "paid"
+          ? "Đã thanh toán"
+          : order.status === "cancelled"
+            ? "Không cần thanh toán"
+            : order.paymentMethod === "COD"
+              ? order.shipment?.status === "DELIVERED"
+                ? "Đã thu tiền khi giao hàng"
+                : "Thanh toán khi nhận hàng"
+              : order.payment === "failed"
+                ? "Thanh toán thất bại"
+                : "Chờ thanh toán";
 export function OrderStatus({ order }: { order: Order }) {
   return (
     <div className="rf-status-row flex flex-wrap my-3 gap-1.75">
