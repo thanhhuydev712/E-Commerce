@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Invoked only by the protected release job after CI. No runtime secrets are read.
 set -Eeuo pipefail
-[[ $DEPLOY_ENVIRONMENT =~ ^(staging|demo)$ && $GITHUB_SHA =~ ^[a-f0-9]{40}$ ]] || exit 1
+[[ $DEPLOY_ENVIRONMENT =~ ^(staging|demo|production)$ && $GITHUB_SHA =~ ^[a-f0-9]{40}$ ]] || exit 1
 [[ $MIGRATION_POLICY =~ ^(none|backward-compatible)$ ]] || { echo 'Maintenance migrations require an operator plan.' >&2; exit 1; }
 [[ $API_REPOSITORY_URI =~ ^[0-9]{12}\.dkr\.ecr\.[a-z0-9-]+\.amazonaws\.com/[a-z0-9/_.-]+$ ]] || exit 1
 [[ $FRONT_REPOSITORY_URI =~ ^[0-9]{12}\.dkr\.ecr\.[a-z0-9-]+\.amazonaws\.com/[a-z0-9/_.-]+$ ]] || exit 1
+[[ $API_REPOSITORY_URI == */"$DEPLOY_ENVIRONMENT"/api && $FRONT_REPOSITORY_URI == "${API_REPOSITORY_URI%/api}/front" ]] || exit 1
 key="releases/$DEPLOY_ENVIRONMENT/$GITHUB_SHA/release.tar.gz"
 # Immutable release identity: never replace an existing successful bundle.
 if aws s3api head-object --bucket "$RELEASE_BUCKET" --key "$key" >/dev/null 2>&1; then

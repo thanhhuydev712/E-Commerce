@@ -18,7 +18,7 @@ for variable in "${required[@]}"; do
   [[ -n "${!variable:-}" ]] || die "missing nonsecret setting $variable"
 done
 [[ "$PROJECT_NAME" =~ ^[a-z][a-z0-9-]{2,19}$ ]] || die 'invalid project name'
-[[ "$ENVIRONMENT" =~ ^(staging|demo)$ ]] || die 'invalid environment'
+[[ "$ENVIRONMENT" =~ ^(staging|demo|production)$ ]] || die 'invalid environment'
 [[ "$AWS_REGION" =~ ^[a-z]{2}-[a-z]+-[0-9]+$ ]] || die 'invalid AWS region'
 [[ "$DOMAIN_NAME" =~ ^[a-z0-9.-]+$ ]] || die 'invalid domain'
 [[ "$COMPOSE_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die 'invalid Compose version'

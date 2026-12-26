@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: >-
-  Rigforge staging/demo foundation. Creates billable infrastructure only when an
+  Rigforge isolated AWS foundation. Creates billable infrastructure only when an
   operator explicitly deploys this template. No application release or seeding.
 
 Parameters:
@@ -10,7 +10,12 @@ Parameters:
     AllowedPattern: '[a-z][a-z0-9-]{2,19}'
   EnvironmentName:
     Type: String
-    AllowedValues: [staging, demo]
+    AllowedValues: [staging, demo, production]
+  ProductionPublicIngress:
+    Type: String
+    Default: 'false'
+    AllowedValues: ['false', 'true']
+    Description: Open ports 80 and 443 on production only after launch approval.
   Owner:
     Type: String
     MinLength: 1
@@ -42,7 +47,7 @@ Parameters:
     AllowedPattern: '[A-Za-z0-9_-]+'
   GitHubDeployEnvironment:
     Type: String
-    Description: Dedicated protected GitHub Environment for deploying this staging/demo stack.
+    Description: Protected GitHub Environment for non-production deployments.
     AllowedPattern: '[A-Za-z0-9_-]+'
   AmiId:
     Type: AWS::EC2::Image::Id
@@ -151,6 +156,18 @@ Rules:
     Assertions:
       - Assert: !Not [!Equals [!Ref PublicAvailabilityZone, !Ref DatabaseAvailabilityZoneB]]
         AssertDescription: RDS DB subnet group requires two different AZs.
+  DedicatedProductionRelease:
+    RuleCondition: !Equals [!Ref EnvironmentName, production]
+    Assertions:
+      - Assert: !Equals [!Ref GitHubReleaseEnvironment, production]
+        AssertDescription: Production artifacts require the production GitHub Environment.
+
+Conditions:
+  IsProduction: !Equals [!Ref EnvironmentName, production]
+  HasWorkflowDeployment: !Not [!Condition IsProduction]
+  AllowPublicIngress: !Or
+    - !Condition HasWorkflowDeployment
+    - !Equals [!Ref ProductionPublicIngress, 'true']
 
 Resources:
   Vpc:
@@ -215,14 +232,17 @@ Resources:
   AppSecurityGroup:
     Type: AWS::EC2::SecurityGroup
     Properties:
-      GroupDescription: Public HTTP ACME/redirect and HTTPS only; management uses SSM.
+      GroupDescription: Conditional public HTTP/HTTPS; management uses SSM.
       VpcId: !Ref Vpc
-      SecurityGroupIngress:
-        - {IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0}
-        - {IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0}
+      SecurityGroupIngress: !If
+        - AllowPublicIngress
+        -
+          - {IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0}
+          - {IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0}
+        - !Ref AWS::NoValue
       SecurityGroupEgress:
         - {IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0}
-        # SES SMTP STARTTLS. The runtime credential is scoped to one verified identity/recipient.
+        # SES SMTP STARTTLS.
         - {IpProtocol: tcp, FromPort: 587, ToPort: 587, CidrIp: 0.0.0.0/0}
         - {IpProtocol: udp, FromPort: 53, ToPort: 53, CidrIp: !Ref VpcCidr}
         - {IpProtocol: tcp, FromPort: 53, ToPort: 53, CidrIp: !Ref VpcCidr}
@@ -548,6 +568,7 @@ Resources:
         - {Key: Environment, Value: !Ref EnvironmentName}
   ReleaseDocument:
     Type: AWS::SSM::Document
+    Condition: HasWorkflowDeployment
     Properties:
       DocumentType: Command
       DocumentFormat: YAML
@@ -615,6 +636,7 @@ Resources:
                 Condition: {StringLike: {'s3:prefix': !Sub 'releases/${EnvironmentName}/*'}}
   GitHubDeployRole:
     Type: AWS::IAM::Role
+    Condition: HasWorkflowDeployment
     Properties:
       MaxSessionDuration: 3600
       AssumeRolePolicyDocument:
@@ -760,7 +782,11 @@ Outputs:
   MigrationParameterName: {Value: !Sub '/${ProjectName}/${EnvironmentName}/migration-env'}
   RuntimeSecretsKmsKeyArn: {Value: !GetAtt RuntimeSecretsKey.Arn}
   GitHubReleaseRoleArn: {Value: !GetAtt GitHubReleaseRole.Arn}
-  GitHubDeployRoleArn: {Value: !GetAtt GitHubDeployRole.Arn}
-  ReleaseDocumentName: {Value: !Ref ReleaseDocument}
+  GitHubDeployRoleArn:
+    Condition: HasWorkflowDeployment
+    Value: !GetAtt GitHubDeployRole.Arn
+  ReleaseDocumentName:
+    Condition: HasWorkflowDeployment
+    Value: !Ref ReleaseDocument
   ContainerLogGroupName: {Value: !Ref ContainerLogGroup}
   AlarmTopicArn: {Value: !Ref AlarmTopic}
