@@ -1,6 +1,6 @@
 # Kết nối GHN cho RIGFORCE STORE
 
-Hiện chưa có shop GHN thử nghiệm cho dự án. Website staging trên AWS đang dùng để trình diễn, còn GHN staging là môi trường thử nghiệm riêng của hãng. Bước đầu là tạo tài khoản GHN staging và xác nhận shop lấy hàng. Script nghiệm thu gọi cổng thử của GHN với dữ liệu giả.
+Đã nghiệm thu API tạo, tra cứu, đối chiếu COD và hủy vận đơn với shop GHN staging của dự án. Website staging trên AWS phục vụ trình diễn. Script nghiệm thu gọi môi trường thử riêng của GHN với dữ liệu giả. [Kết quả](SANDBOX_ACCEPTANCE.md#ghn-staging)
 
 ## 1. Tạo shop thử và lấy thông tin
 

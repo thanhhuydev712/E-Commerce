@@ -16,6 +16,7 @@ import {
   IsIn,
   ArrayMaxSize,
   IsArray,
+  IsBoolean,
   IsInt,
   IsOptional,
   Matches,
@@ -63,6 +64,7 @@ class Fulfill {
   @IsOptional() @Matches(code) carrierCode?: string;
   @IsOptional() @Matches(code) trackingNumber?: string;
   @IsOptional() @Matches(money) amount?: string;
+  @IsOptional() @IsBoolean() receivedIntact?: boolean;
 }
 class Settlement {
   @IsInt() @Min(0) version: number;
@@ -193,6 +195,69 @@ export class FulfillmentController {
     const parcel = order.shipments[0];
     const settling = 'reference' in dto;
     const action = settling ? 'SETTLE' : dto.action;
+    const boundGhn =
+      parcel?.carrierCode === 'GHN' && !!parcel.providerShipmentId;
+    const carrierEvent = boundGhn
+      ? await tx.shipmentEvent.findFirst({
+          where: { shipmentId: parcel.id, status: { startsWith: 'GHN_' } },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          select: { status: true },
+        })
+      : null;
+    const carrierStatus = carrierEvent?.status;
+    const returnedByCarrier = carrierStatus === 'GHN_RETURNED';
+    const shippingOptions = parcel?.methodSnapshot as
+      | {
+          ghnCancelPending?: boolean;
+          ghnReturnRequested?: boolean;
+        }
+      | null
+      | undefined;
+    const carrierClosing =
+      shippingOptions?.ghnCancelPending === true ||
+      shippingOptions?.ghnReturnRequested === true ||
+      [
+        'GHN_CANCEL',
+        'GHN_WAITING_TO_RETURN',
+        'GHN_RETURN',
+        'GHN_RETURNED',
+      ].includes(carrierStatus ?? '');
+    if (
+      boundGhn &&
+      (action === 'SHIP' || action === 'RETRY') &&
+      (parcel.status === 'CANCELLED' ||
+        carrierClosing ||
+        (action === 'RETRY' && carrierStatus === 'GHN_DELIVERED'))
+    )
+      throw new ConflictException(
+        'Vận đơn GHN không thể bàn giao hoặc giao lại ở trạng thái hiện tại.',
+      );
+    if (
+      boundGhn &&
+      (action === 'DELIVER' || settling) &&
+      (carrierStatus !== 'GHN_DELIVERED' || carrierClosing)
+    )
+      throw new ConflictException('Cần đồng bộ trạng thái đã giao từ GHN.');
+    if (
+      boundGhn &&
+      action === 'FAIL' &&
+      ['GHN_DELIVERED', 'GHN_RETURNED', 'GHN_CANCEL'].includes(
+        carrierStatus ?? '',
+      )
+    )
+      throw new ConflictException(
+        'Trạng thái GHN đã thay đổi. Hãy tải lại đơn.',
+      );
+    if (boundGhn && action === 'RETURN') {
+      if (!parcel.shippedAt || !returnedByCarrier)
+        throw new ConflictException(
+          'Cần đồng bộ trạng thái đã hoàn hàng từ GHN.',
+        );
+      if (settling || dto.receivedIntact !== true)
+        throw new BadRequestException(
+          'Xác nhận đã nhận đủ và kiểm tra hàng hoàn còn nguyên vẹn.',
+        );
+    }
     const exchange = pricing?.method === 'REPLACEMENT';
     const prepaid = pricing?.method === 'STRIPE' || exchange;
     if (
@@ -219,7 +284,7 @@ export class FulfillmentController {
     const allowed: Record<string, string[]> = {
       NEW: ['PACK', 'CANCEL'],
       READY: ['SHIP', 'CANCEL'],
-      SHIPPED: ['FAIL', 'DELIVER'],
+      SHIPPED: returnedByCarrier ? ['RETURN'] : ['FAIL', 'DELIVER'],
       FAILED: ['RETURN', 'RETRY'],
       DELIVERED: ['SETTLE'],
     };

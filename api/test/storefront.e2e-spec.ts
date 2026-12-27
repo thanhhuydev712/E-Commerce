@@ -707,6 +707,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
       let rejectFirstRequest = true;
       let loseFirstResponse = true;
       let wrongCod = false;
+      let providerStatus = 'delivering';
+      let providerReference: string | null = parcel.number;
+      let providerShopId = 918273;
       const realFetch = globalThis.fetch;
       const ghn = vi
         .spyOn(globalThis, 'fetch')
@@ -739,8 +742,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
             code: 200,
             data: {
               order_code: 'GHN123',
-              client_order_code: parcel.number,
-              status: 'delivering',
+              client_order_code: providerReference,
+              shop_id: providerShopId,
+              status: providerStatus,
               cod_amount: wrongCod ? 1 : Number(total),
             },
           });
@@ -776,6 +780,11 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         wrongCod = false;
         await staff('orders/' + id + '/ghn/sync', {}).expect(201);
         await staff('orders/' + id + '/ghn/sync', {}).expect(201);
+        providerReference = null;
+        await staff('orders/' + id + '/ghn/sync', {}).expect(409);
+        providerStatus = 'cancel';
+        providerShopId = 1;
+        await staff('orders/' + id + '/ghn/sync', {}).expect(409);
       } finally {
         ghn.mockRestore();
       }
@@ -808,6 +817,16 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         data: { reserved: held.reserved },
       });
       await change(id, 'SHIP', 1, { serials: ['PHASE4-00001'] }).expect(201);
+      await change(id, 'DELIVER', 2, { amount: total }).expect(409);
+      await prisma.shipmentEvent.create({
+        data: {
+          shipmentId: parcel.id,
+          status: 'GHN_DELIVERED',
+          dedupeKey: 'fixture-delivered:' + parcel.id,
+          occurredAt: new Date(),
+          receivedAt: new Date(),
+        },
+      });
       await change(id, 'DELIVER', 2, { amount: total }).expect(201);
       await change(id, 'SETTLE', 3, {
         amount: total,
@@ -884,6 +903,303 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         await prisma.serialUnit.findUnique({ where: { id: serial.id } }),
       ).toMatchObject({ status: 'RETURNED', currentOrderItemId: null });
     });
+    it.each([
+      ['COD', 'cancel'],
+      ['STRIPE', 'cancel'],
+      ['REPLACEMENT', 'cancel'],
+      ['COD', 'return'],
+      ['STRIPE', 'return'],
+      ['REPLACEMENT', 'return'],
+    ] as const)(
+      'handles GHN %s %s without duplicate inventory or refund effects',
+      async (method, operation) => {
+        const buyer = await http()
+          .post('/api/v1/auth/register')
+          .set('Origin', 'http://localhost:3000')
+          .send({
+            email: `ghn-${method.toLowerCase()}-${operation}@storefront.test`,
+            password: 'IntegrationPassword-2026!',
+            firstName: 'Buyer',
+          })
+          .expect(201);
+        const buyerToken = buyer.body.data.accessToken as string;
+        const available = await prisma.inventoryBalance.findFirstOrThrow({
+          where: {
+            warehouse: { code: 'DEMO_MAIN', status: 'ACTIVE' },
+            onHand: { gt: 1 },
+            reserved: 0,
+            unavailable: 0,
+            variant: {
+              status: 'ACTIVE',
+              trackSerial: false,
+              product: { status: 'ACTIVE' },
+              variantPrices: { some: { currencyCode: 'VND' } },
+            },
+          },
+          orderBy: { id: 'asc' },
+        });
+        await me('post', 'cart/items', buyerToken)
+          .send({ variantId: available.variantId, quantity: 1 })
+          .expect(201);
+        const quote = await me('post', 'checkout/quote', buyerToken)
+          .send({
+            customer: 'Buyer',
+            phone: '0900000000',
+            address: 'Fixture address',
+          })
+          .expect(201);
+        const result = await me('post', 'orders', buyerToken)
+          .set('Idempotency-Key', randomUUID())
+          .send({ quoteId: quote.body.data.id, method: 'COD' })
+          .expect(201);
+        const { id, total } = result.body.data as { id: string; total: string };
+        const orderTotal = method === 'REPLACEMENT' ? 0n : BigInt(total);
+        if (method !== 'COD') {
+          await prisma.$transaction(async (tx) => {
+            await tx.order.update({
+              where: { id },
+              data: {
+                pricingSnapshot: { method, express: false },
+                ...(method === 'REPLACEMENT'
+                  ? {
+                      subtotal: 0n,
+                      shippingTotal: 0n,
+                      discountTotal: 0n,
+                      taxTotal: 0n,
+                      grandTotal: 0n,
+                    }
+                  : {}),
+              },
+            });
+            if (method === 'REPLACEMENT')
+              await tx.orderItem.updateMany({
+                where: { orderId: id },
+                data: {
+                  unitPrice: 0n,
+                  lineSubtotal: 0n,
+                  discountAmount: 0n,
+                  taxAmount: 0n,
+                  lineTotal: 0n,
+                },
+              });
+            await tx.payment.update({
+              where: { orderId: id },
+              data: {
+                status: 'PAID',
+                amountDue: orderTotal,
+                capturedAmount: orderTotal,
+                ...(method === 'STRIPE'
+                  ? {
+                      paymentAttempts: {
+                        create: {
+                          provider: 'STRIPE',
+                          providerAccount: 'acct_fixture',
+                          mode: 'TEST',
+                          method: 'CARD',
+                          providerIntentId: 'pi_fixture_' + id,
+                          idempotencyKey: 'capture:' + id,
+                          requestedAmount: orderTotal,
+                          status: 'SUCCEEDED',
+                        },
+                      },
+                    }
+                  : {}),
+              },
+            });
+          });
+        }
+        await change(id, 'PACK', 0).expect(201);
+        const parcel = await prisma.shipment.findFirstOrThrow({
+          where: { orderId: id },
+          include: {
+            warehouse: true,
+            shipmentItems: { include: { reservation: true } },
+          },
+        });
+        const reservation = parcel.shipmentItems[0].reservation!;
+        const held = await prisma.inventoryBalance.findUniqueOrThrow({
+          where: { id: reservation.balanceId },
+        });
+        const config = app.get(ConfigService);
+        config.set('GHN_WAREHOUSE_CODE', parcel.warehouse.code);
+        const staff = (path: string) =>
+          http()
+            .post('/api/v1/admin/store/orders/' + id + '/ghn' + path)
+            .set('Authorization', 'Bearer ' + manager);
+        const code = 'GHN' + method + operation.toUpperCase();
+        let carrierStatus = 'ready_to_pick';
+        let cancelCalls = 0;
+        const realFetch = globalThis.fetch;
+        const ghn = vi
+          .spyOn(globalThis, 'fetch')
+          .mockImplementation(async (input, options) => {
+            const url = new URL(input instanceof Request ? input.url : input);
+            if (url.hostname !== 'dev-online-gateway.ghn.vn')
+              return realFetch(input, options);
+            if (url.pathname.endsWith('/create'))
+              return Response.json({
+                code: 200,
+                data: { order_code: code },
+              });
+            if (url.pathname.endsWith('/cancel')) {
+              cancelCalls++;
+              await change(id, 'SHIP', 1).expect(409);
+              if (cancelCalls === 1) throw Error('Carrier response lost');
+              carrierStatus = 'cancel';
+              return Response.json({
+                code: 200,
+                data: [{ order_code: code, result: true }],
+              });
+            }
+            if (url.pathname.endsWith('/return')) {
+              carrierStatus = 'return';
+              return Response.json({
+                code: 200,
+                data: [{ order_code: code, result: true }],
+              });
+            }
+            return Response.json({
+              code: 200,
+              data: {
+                order_code: code,
+                client_order_code: ['cancel', 'returned'].includes(
+                  carrierStatus,
+                )
+                  ? null
+                  : parcel.number,
+                shop_id: 918273,
+                cod_amount: method === 'COD' ? Number(total) : 0,
+                status: carrierStatus,
+              },
+            });
+          });
+        try {
+          await staff('')
+            .send({
+              version: 1,
+              province: 'Hà Nội',
+              ward: 'Phường thử',
+              weight: 500,
+              length: 20,
+              width: 15,
+              height: 10,
+            })
+            .expect(201);
+          if (operation === 'return') {
+            await change(id, 'SHIP', 1).expect(201);
+            await staff('/cancel').expect(409);
+            await staff('/return').expect(409);
+            carrierStatus = 'delivery_fail';
+            await staff('/sync').expect(201);
+            await staff('/return').expect(201);
+            const input = {
+              reason: 'Fixture received intact',
+              receivedIntact: true,
+            };
+            await change(id, 'RETURN', 2, input).expect(409);
+            expect(
+              await prisma.refund.count({
+                where: { payment: { orderId: id } },
+              }),
+            ).toBe(0);
+            expect(
+              await prisma.inventoryBalance.findUnique({
+                where: { id: held.id },
+              }),
+            ).toMatchObject({
+              onHand: held.onHand - 1,
+              reserved: held.reserved - 1,
+            });
+            carrierStatus = 'returned';
+            await staff('/sync').expect(201);
+            expect(
+              await prisma.refund.count({
+                where: { payment: { orderId: id } },
+              }),
+            ).toBe(0);
+            await change(id, 'RETURN', 2, { reason: input.reason }).expect(400);
+            await change(id, 'RETURN', 2, input).expect(201);
+            await change(id, 'RETURN', 3, input).expect(409);
+          } else {
+            await staff('/cancel').expect(409);
+            expect(
+              await prisma.stockReservation.findUnique({
+                where: { id: reservation.id },
+              }),
+            ).toMatchObject({ status: 'COMMITTED' });
+            await change(id, 'SHIP', 1).expect(409);
+            const closed = await staff('/cancel').expect(201);
+            expect(closed.body.data).toMatchObject({
+              status: 'GHN_CANCEL',
+              orderCancelled: true,
+            });
+            await staff('/cancel').expect(201);
+            await staff('/sync').expect(201);
+            expect(cancelCalls).toBe(2);
+          }
+        } finally {
+          ghn.mockRestore();
+        }
+        await change(id, 'SHIP', 2).expect(409);
+        expect(
+          await prisma.order.findUnique({
+            where: { id },
+            include: { payment: true },
+          }),
+        ).toMatchObject({
+          status: 'CANCELLED',
+          version: operation === 'return' ? 3 : 2,
+          payment: {
+            status: method === 'COD' ? 'UNPAID' : 'PAID',
+            capturedAmount: method === 'COD' ? 0n : orderTotal,
+            refundedAmount: 0n,
+          },
+        });
+        expect(
+          await prisma.shipment.findUnique({ where: { id: parcel.id } }),
+        ).toMatchObject({
+          status: operation === 'return' ? 'RETURNED' : 'CANCELLED',
+          providerShipmentId: code,
+        });
+        expect(
+          await prisma.stockReservation.findUnique({
+            where: { id: reservation.id },
+          }),
+        ).toMatchObject({
+          status: operation === 'return' ? 'CONSUMED' : 'RELEASED',
+        });
+        expect(
+          await prisma.inventoryBalance.findUnique({ where: { id: held.id } }),
+        ).toMatchObject({
+          onHand: held.onHand,
+          reserved: held.reserved - reservation.quantity,
+        });
+        expect(
+          await prisma.inventoryMovement.count({
+            where: {
+              sourceId: id,
+              kind: operation === 'return' ? 'RETURN' : 'RELEASE',
+            },
+          }),
+        ).toBe(1);
+        expect(
+          await prisma.shipmentEvent.count({
+            where: {
+              shipmentId: parcel.id,
+              status: operation === 'return' ? 'GHN_RETURNED' : 'GHN_CANCEL',
+            },
+          }),
+        ).toBe(1);
+        const refunds = await prisma.refund.findMany({
+          where: { payment: { orderId: id } },
+        });
+        if (method === 'STRIPE')
+          expect(refunds).toMatchObject([
+            { amount: orderTotal, status: 'REQUESTED' },
+          ]);
+        else expect(refunds).toHaveLength(0);
+      },
+    );
     it('creates a zero-collection exchange for the same SKU and closes after delivery', async () => {
       const shipped = await prisma.shipment.findFirstOrThrow({
         where: { trackingNumber: 'TRK-002' },

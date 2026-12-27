@@ -1,10 +1,21 @@
 # Hiện trạng dự án
 
+## Nghiệm thu trực tiếp GHN staging
+
+- Mở rộng hủy trước bàn giao cho Stripe trả trước và đơn đổi hàng. Với kiện đã bàn giao, yêu cầu GHN hoàn chỉ gửi ở trạng thái hãng cho phép. Chỉ nhập kho sau khi GHN báo đã hoàn và nhân viên xác nhận đã nhận nguyên vẹn. Hủy Stripe trên GHN staging đã tạo và hoàn một giao dịch 100.000 ₫ trong Stripe sandbox. 38 ca hồi quy đã qua, gồm các trạng thái hoàn sau bàn giao giả lập. [Kết quả](SANDBOX_ACCEPTANCE.md#ghn-staging)
+
+- Cổng nhân viên đã nghiệm thu hủy vận đơn COD trước bàn giao. GHN xác nhận hủy, API hủy đơn và kiện, giải phóng đúng một đơn vị tồn giữ, giữ nguyên tồn thực tế và trả HTTP 409 khi bàn giao. Thử lại không ghi thêm bút toán giải phóng. Production vẫn đóng bán. [Kết quả](SANDBOX_ACCEPTANCE.md#ghn-staging)
+
+- Đã tạo và tra cứu vận đơn thử, khớp COD 100.000 ₫, gửi lại cùng yêu cầu trả cùng vận đơn và xác nhận trạng thái `cancel` qua API chi tiết. Chrome trên cổng nhân viên với PostgreSQL tạm đã đóng gói, tạo kiện, đồng bộ trạng thái chờ lấy hàng và hiển thị hủy sau khi hủy tại GHN. 22 ca hồi quy API qua. Còn nghiệm thu đối soát COD thực tế và hoàn tất xử lý đơn nội bộ sau khi hủy vận đơn trước mở bán. [Kết quả](SANDBOX_ACCEPTANCE.md#ghn-staging)
+
 ## Xác minh Docker Linux và Nginx
 
 - Đã chạy các bước Docker của CI cục bộ trên bản sao working tree bằng Docker Engine Linux. Ba image linux/amd64 build thành công. PostgreSQL mới, migration, seed 183 sản phẩm, smoke qua Nginx, quyền khóa trên Linux và 14 kiểm tra TLS, phân quyền, khôi phục đều đạt. Đã dọn stack thử. [Kết quả kiểm thử](verification/2026-12-26-linux-docker-ci.json)
 - Health check trang chủ trước khi seed ghi lỗi thiếu cấu hình hiển thị. Checklist yêu cầu nạp cấu hình và xác minh nội dung trước khi nhận lưu lượng. GitHub Actions trên SHA ứng viên còn chờ xuất bản nhánh được duyệt. GHN chờ shop staging. [Checklist](SANDBOX_ACCEPTANCE.md)
 ## Chuẩn bị bản bán hàng
+
+- Có cấu hình stack AWS production riêng, mặc định đóng ingress công khai. Release AWS hỗ trợ xuất bản image production qua OIDC riêng, với triển khai qua quyền operator. Hai cấu hình Compose nội bộ qua kiểm tra và giữ COD/Stripe tắt. [AWS production](../infra/aws/production/README.md)
+- Mẫu Excel danh mục có các tab sản phẩm, SKU và giá, kho, tồn kiểm kê và ảnh. GHN vẫn chờ tài khoản staging. [Mẫu danh mục](CATALOG_INPUT.md) · [Thiết lập GHN](GHN_ONBOARDING.md)
 
 - Giao diện khách hàng production bỏ nội dung trưng bày mẫu, lấy danh mục, hình ảnh và trang đã xuất bản từ database. Checkout chỉ hiển thị phí giao và tổng tiền sau khi có báo giá. Cổng khách và cổng nhân viên production từ chối database có dấu seed catalog mẫu.
 - Build và lint API/Next thành công, frontend qua kiểm tra định dạng. 82 ca unit và 65 ca tích hợp trên PostgreSQL tạm đều đạt. Chrome với API giả lập xác nhận giao diện khách ẩn nội dung trưng bày và checkout dùng phí đã báo giá. Đã kiểm tra Compose cho khách, nhân viên và staging.

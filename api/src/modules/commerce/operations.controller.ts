@@ -344,20 +344,23 @@ export class OperationsController {
       ...detail,
       ghnEnabled: !!ghnAccount(this.config) && !snapshot?.express,
       shipments: detail.shipments.map(({ methodSnapshot, ...shipment }) => {
-        const request = (
-          methodSnapshot as {
-            ghnRequest?: {
-              to_province_name: string;
-              to_ward_name: string;
-              weight: number;
-              length: number;
-              width: number;
-              height: number;
-            };
-          }
-        )?.ghnRequest;
+        const options = methodSnapshot as {
+          ghnCancelPending?: boolean;
+          ghnReturnRequested?: boolean;
+          ghnRequest?: {
+            to_province_name: string;
+            to_ward_name: string;
+            weight: number;
+            length: number;
+            width: number;
+            height: number;
+          };
+        } | null;
+        const request = options?.ghnRequest;
         return {
           ...shipment,
+          ghnCancelPending: options?.ghnCancelPending === true,
+          ghnReturnRequested: options?.ghnReturnRequested === true,
           ghnRequest: request
             ? {
                 province: request.to_province_name,

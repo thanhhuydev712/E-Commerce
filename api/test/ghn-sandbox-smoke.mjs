@@ -51,7 +51,7 @@ const payload = {
   cod_amount: 100000,
   content: 'Rigforce sandbox parcel',
 };
-let code;
+const createCandidates = new Set();
 let checkpoint = 'create';
 async function request(endpoint, params) {
   const response = await fetch(origin + '/' + endpoint, {
@@ -74,13 +74,12 @@ async function request(endpoint, params) {
   return result.data;
 }
 const track = /^[A-Z0-9]{3,40}$/i;
-const verify = (data) => {
+const identifyWaybill = (data) => {
   if (
     !track.test(data.order_code ?? '') ||
-    data.client_order_code !== reference ||
-    data.cod_amount !== payload.cod_amount
+    data.client_order_code !== reference
   )
-    throw new Error('Waybill data differs from the fixture.');
+    throw new Error('Waybill identity differs from the fixture.');
   return data.order_code;
 };
 const getByReference = () =>
@@ -88,20 +87,30 @@ const getByReference = () =>
     'shipping-order/detail-by-client-code?client_order_code=' +
       encodeURIComponent(reference),
   );
+const getByCode = (code) =>
+  request('shipping-order/detail?order_code=' + encodeURIComponent(code));
 try {
   const result = await request('shipping-order/create', payload);
+  if (track.test(result.order_code ?? ''))
+    createCandidates.add(result.order_code);
   checkpoint = 'retrieve and verify';
-  code = verify(await getByReference());
+  const details = await getByReference();
+  const code = identifyWaybill(details);
   if (result.order_code !== code)
     throw new Error('Create response does not match the verified parcel.');
+  if (details.cod_amount !== payload.cod_amount)
+    throw new Error('Waybill COD differs from the fixture.');
   checkpoint = 'repeat create';
   const same = await request('shipping-order/create', payload);
+  if (track.test(same.order_code ?? '')) createCandidates.add(same.order_code);
   if (same.order_code !== code) throw new Error('Duplicate waybill.');
   console.log(
     JSON.stringify({
       mode: 'TEST',
       created: true,
       retrieved: true,
+      clientOrderCode: reference,
+      waybillCode: code,
       codVnd: payload.cod_amount,
       idempotent: true,
     }),
@@ -118,29 +127,67 @@ try {
   process.exitCode = 1;
 } finally {
   try {
-    await cancelWaybill();
+    await cancelWaybills();
     console.log(JSON.stringify({ sandboxWaybillCancelled: true }));
-  } catch {
+  } catch (error) {
     console.error(
-      'Verify sandbox cleanup in GHN using client code ' + reference,
+      JSON.stringify({
+        checkpoint: 'confirm cancellation',
+        clientOrderCode: reference,
+        waybillCodes: [...createCandidates],
+        status: error.httpStatus,
+        providerCode: error.providerCode,
+      }),
     );
     process.exitCode = 1;
   }
 }
 
-async function cancelWaybill() {
-  code ||= verify(await getByReference());
-  await request('switch-status/cancel', {
-    order_codes: [code],
-    reason: 'Rigforce sandbox cleanup',
-  });
-  let cancelled = false;
-  for (let tries = 0; tries < 4; tries++) {
-    if ((await getByReference()).status === 'cancel') {
-      cancelled = true;
-      break;
-    }
-    await delay(1000);
+async function cancelWaybills() {
+  const verified = new Map();
+  let lookupFailure;
+  try {
+    const details = await getByReference();
+    verified.set(identifyWaybill(details), details);
+  } catch (error) {
+    lookupFailure = error;
   }
-  if (!cancelled) throw new Error('Cancellation was not confirmed.');
+  for (const candidate of createCandidates) {
+    if (verified.has(candidate)) continue;
+    try {
+      const details = await getByCode(candidate);
+      if (identifyWaybill(details) !== candidate)
+        throw new Error('Waybill code differs from the create response.');
+      verified.set(candidate, details);
+    } catch (error) {
+      lookupFailure = error;
+    }
+  }
+  if (!verified.size) throw lookupFailure ?? new Error('No waybill confirmed.');
+  const pending = [...verified].filter(
+    ([, details]) => details.status !== 'cancel',
+  );
+  if (pending.length) {
+    await request('switch-status/cancel', {
+      order_codes: pending.map(([code]) => code),
+      reason_code: 'GHN-CANCEL-OTHER',
+      reason: 'Rigforce sandbox cleanup',
+    });
+  }
+  for (const [code] of pending) {
+    for (let tries = 0; ; tries++) {
+      const details = await getByCode(code);
+      if (
+        details.order_code === code &&
+        details.status === 'cancel' &&
+        (details.client_order_code === reference ||
+          (!details.client_order_code && String(details.shop_id) === shop))
+      )
+        break;
+      if (tries === 3) throw new Error('Cancellation was not confirmed.');
+      await delay(1000);
+    }
+  }
+  if ([...createCandidates].some((code) => !verified.has(code)))
+    throw lookupFailure;
 }

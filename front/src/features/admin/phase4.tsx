@@ -6,6 +6,12 @@ import { useApiResource } from "@/src/hooks/use-api-resource";
 import { Action, Badge, date, Status } from "./common";
 import type { OrderDetail } from "./orders";
 
+export function latestGhnStatus(shipment: OrderDetail["shipments"][number]) {
+  return shipment.shipmentEvents.findLast(({ status }) =>
+    status.startsWith("GHN_"),
+  )?.status;
+}
+
 export function GhnActions({
   order,
   path,
@@ -17,14 +23,93 @@ export function GhnActions({
 }) {
   const parcel = order.shipments[0];
   if (!parcel || !order.ghnEnabled) return null;
-  if (parcel.providerShipmentId)
-    return (
-      <Action
-        label="Đồng bộ hành trình GHN"
-        submit={() => api(path + "/ghn/sync", { method: "POST" })}
-        done={reload}
-      />
+  if (parcel.carrierCode === "GHN" && parcel.providerShipmentId) {
+    const carrierStatus = latestGhnStatus(parcel);
+    const cancelled = parcel.shipmentEvents.some(
+      (event) => event.status === "GHN_CANCEL",
     );
+    const isStripe = order.method === "STRIPE";
+    const canManage =
+      order.status === "PROCESSING" && order.shipments.length === 1;
+    const canCancel =
+      canManage &&
+      ((order.method === "COD" && order.payment?.status === "UNPAID") ||
+        ((isStripe || order.method === "REPLACEMENT") &&
+          order.payment?.status === "PAID")) &&
+      parcel.status === "READY" &&
+      !parcel.shippedAt &&
+      !cancelled &&
+      (!carrierStatus ||
+        [
+          "GHN_READY_TO_PICK",
+          "GHN_PICKING",
+          "GHN_MONEY_COLLECT_PICKING",
+        ].includes(carrierStatus));
+    const dispatched =
+      canManage &&
+      Boolean(parcel.shippedAt) &&
+      (parcel.status === "SHIPPED" || parcel.status === "FAILED");
+    const canRequestReturn =
+      dispatched &&
+      (carrierStatus === "GHN_DELIVERY_FAIL" ||
+        carrierStatus === "GHN_STORING" ||
+        carrierStatus === "GHN_WAITING_TO_RETURN");
+    return (
+      <div className="adm-stack">
+        {parcel.ghnCancelPending && !cancelled && (
+          <p role="status">Đang chờ GHN xác nhận hủy. Kiện bị chặn bàn giao.</p>
+        )}
+        {canCancel && (
+          <Action
+            label={
+              parcel.ghnCancelPending
+                ? "Thử lại hủy vận đơn GHN"
+                : "Hủy vận đơn GHN"
+            }
+            confirmText={
+              isStripe
+                ? "Hủy vận đơn và đơn trả trước? Khi GHN xác nhận, tồn giữ sẽ được giải phóng và yêu cầu hoàn tiền sẽ chuyển đến kế toán."
+                : "Hủy vận đơn và đơn hàng? Tồn giữ sẽ được giải phóng sau khi GHN xác nhận."
+            }
+            success={
+              isStripe
+                ? "Đã hủy vận đơn và đơn hàng. Yêu cầu hoàn tiền đang chờ kế toán."
+                : "Đã hủy vận đơn, hủy đơn hàng và giải phóng tồn giữ."
+            }
+            submit={() => api(path + "/ghn/cancel", { method: "POST" })}
+            done={reload}
+          />
+        )}
+        {dispatched && carrierStatus === "GHN_RETURNED" && (
+          <p role="status">
+            GHN đã báo trả hàng. Kiểm đủ hàng nguyên vẹn tại kho rồi chọn Nhận
+            hàng hoàn.
+          </p>
+        )}
+        {dispatched &&
+          carrierStatus !== "GHN_RETURNED" &&
+          (parcel.ghnReturnRequested ||
+            carrierStatus === "GHN_WAITING_TO_RETURN" ||
+            carrierStatus === "GHN_RETURN") && (
+            <p role="status">Đang theo dõi kiện hoàn từ GHN.</p>
+          )}
+        {canRequestReturn && (
+          <Action
+            label="Yêu cầu GHN hoàn hàng"
+            confirmText="Yêu cầu GHN chuyển kiện này về kho lấy hàng?"
+            success="Đã gửi yêu cầu hoàn hàng đến GHN."
+            submit={() => api(path + "/ghn/return", { method: "POST" })}
+            done={reload}
+          />
+        )}
+        <Action
+          label="Đồng bộ hành trình GHN"
+          submit={() => api(path + "/ghn/sync", { method: "POST" })}
+          done={reload}
+        />
+      </div>
+    );
+  }
   if (parcel.status !== "READY") return null;
   const defaults = parcel.ghnRequest;
   return (

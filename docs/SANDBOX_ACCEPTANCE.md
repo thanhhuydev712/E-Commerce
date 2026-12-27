@@ -27,9 +27,17 @@ Remove-Item Env:RUN_STRIPE_HOSTED_SMOKE
 
 ## GHN staging
 
-Hiện chưa có tài khoản GHN staging. Hồi quy với phản hồi giả lập đã kiểm tra mã vận đơn, số tiền thu hộ, giữ/xuất kho, lỗi từ chối đầu vào, mất phản hồi và đồng bộ lặp. Trong lần gửi đầu tiên, lỗi HTTP 400 được GHN xác nhận bằng mã đã tài liệu hóa cho phép sửa dữ liệu. Sau kết quả mơ hồ, hệ thống giữ nguyên yêu cầu và mã kiện. Trước khi lưu mã vận đơn, API tra chi tiết và khớp đơn cùng số COD. [Tạo đơn GHN](https://developer.ghn.vn/vi/docs/order/create) · [Thông tin đơn](https://developer.ghn.vn/vi/docs/order/info)
+Shop staging đã có địa chỉ lấy hàng. Smoke gọi GHN staging đã tạo và tra cứu cùng vận đơn, khớp COD 100.000 ₫ và nhận cùng mã khi gửi lại yêu cầu. Tra cứu trực tiếp theo mã vận đơn sau khi hủy trả HTTP 200 và trạng thái `cancel` cho đúng shop, với COD vẫn là 100.000 ₫. GHN không còn trả mã tham chiếu nội bộ sau khi hủy trong lượt thử này.
 
-Khi có tài khoản, dùng [mẫu cục bộ](../infra/deploy/ghn-sandbox.env.example) và lưu giá trị tại `infra/.local/ghn-sandbox.env` đã được Git bỏ qua. Token và shop ID phải thuộc môi trường staging. Dùng địa chỉ thử hai cấp và số điện thoại thử hợp lệ do shop cho phép. Chạy tại `api/`.
+Đã nghiệm thu trên cổng nhân viên bằng Chrome, Nest ở chế độ test và PostgreSQL tạm. Nhân viên đóng gói, tạo vận đơn GHN, đối chiếu COD 100.000 ₫, đồng bộ trạng thái chờ lấy hàng và bấm **Hủy vận đơn GHN**. GHN trả `cancel` qua API chi tiết. Đơn và kiện nội bộ chuyển sang `CANCELLED`, một đơn vị tồn giữ được giải phóng và tồn thực tế giữ nguyên. Gửi lại yêu cầu hủy và đồng bộ không ghi trùng sự kiện hoặc bút toán kho. API bàn giao trả HTTP 409. Thanh toán COD vẫn chưa thu. Nghiệm thu này dùng cổng nhân viên cục bộ và API hãng staging.
+
+- Đơn Stripe trả trước đã qua luồng hủy trên cổng nhân viên và GHN staging. Vận đơn có COD 0 ₫. Hủy giải phóng một đơn vị tồn giữ và sinh đúng một yêu cầu hoàn Stripe. API kế toán hoàn 100.000 ₫ thành công trên Stripe sandbox, ghi đúng một bút toán khi gửi lại.
+- Đơn đổi hàng giá trị 0 đã qua API nhân viên và GHN staging. Hủy vận đơn đóng đơn và kiện nội bộ, giải phóng một đơn vị tồn giữ, chặn bàn giao và giữ số yêu cầu hoàn tiền bằng 0.
+- 38 ca hồi quy PostgreSQL qua, gồm hủy trước bàn giao và hoàn sau bàn giao cho COD, Stripe và đơn đổi. Khi hãng đang chuyển hoàn, tồn thực tế chưa tăng và chưa sinh yêu cầu hoàn tiền. Chỉ xác nhận đã nhận nguyên vẹn sau trạng thái `returned` mới ghi nhập lại kho. Phần chuyển trạng thái GHN sau bàn giao được kiểm bằng phản hồi giả lập và còn chờ vận đơn staging đủ điều kiện hoàn do GHN chuyển trạng thái. [Điều kiện API trả hàng](https://developer.ghn.dev/vi/docs/order/return)
+
+Hồi quy với phản hồi giả lập đã kiểm tra mã vận đơn, số tiền thu hộ, giữ/xuất kho, lỗi từ chối đầu vào, mất phản hồi và đồng bộ lặp. Trong lần gửi đầu tiên, lỗi HTTP 400 được GHN xác nhận bằng mã đã tài liệu hóa cho phép sửa dữ liệu. Sau kết quả mơ hồ, hệ thống giữ nguyên yêu cầu và mã kiện. Trước khi lưu mã vận đơn, API tra chi tiết và khớp đơn cùng số COD. [Tạo đơn GHN](https://developer.ghn.vn/vi/docs/order/create) · [Thông tin đơn](https://developer.ghn.vn/vi/docs/order/info)
+
+Dùng [mẫu cục bộ](../infra/deploy/ghn-sandbox.env.example) và lưu giá trị tại `infra/.local/ghn-sandbox.env` đã được Git bỏ qua. Token và shop ID phải thuộc môi trường staging. Dùng địa chỉ thử hai cấp và số điện thoại thử hợp lệ do shop cho phép. Chạy tại `api/`.
 
 ~~~powershell
 $env:RUN_GHN_SANDBOX_SMOKE = '1'
@@ -66,11 +74,13 @@ SHA này đã được đưa lên `develop` và triển khai thành công lên A
 
 ## Điều kiện mở production
 
+[Cấu hình AWS production riêng](../infra/aws/production/README.md) · [Mẫu nhập SKU, giá, tồn và ảnh](CATALOG_INPUT.md) · [Hướng dẫn GHN staging](GHN_ONBOARDING.md)
+
 Áp dụng [quy trình triển khai production](PRODUCTION_LAUNCH.md) cho cổng khách và cổng nhân viên. API của hai cổng kiểm tra dấu seed mẫu trong database khi khởi động ở production. Điều kiện mở bán bao gồm việc nhập dữ liệu đã duyệt, xác minh SMTP và nghiệm thu chính sách, tồn, giá, giao hàng và đối soát.
 
 | Ưu tiên | Việc còn thiếu | Điều kiện đạt |
 | --- | --- | --- |
-| Chặn mở | GHN chưa nghiệm thu với shop staging | Tạo, đọc, hủy và xử lý timeout bằng tài khoản thực trên staging. Kiểm tra kho lấy, địa bàn, phí, COD, gói tiêu chuẩn và hợp đồng live. |
+| Chặn mở | GHN đã qua smoke API và cổng nhân viên staging | Kiểm tra với kho thật, địa bàn, phí, gói giao, đối soát COD và hợp đồng live. Xác minh cách xử lý ngoại lệ với đơn trả trước, đổi hàng và kiện đã bàn giao. |
 | Đã đạt | Audit dependency sau khi vá | API và frontend đều báo 0 ở audit đầy đủ và ở cây production. Đã build linux/amd64 và smoke Docker/Nginx với lockfile đã vá trên máy và GitHub Actions. |
 | Chặn mở | Tài khoản Stripe live và webhook HTTPS | Xác minh tài khoản doanh nghiệp đủ điều kiện, VND, phí và nhận tiền. Cấu hình secret của từng endpoint, thử chữ ký, chi trả, tranh chấp và 3DS/decline theo nhóm ca. |
 | Đã đạt cho ứng viên | CI trên SHA `fa943068` | Các job application, docker, infrastructure và required đã qua. Kiểm tra lại CI nếu SHA phát hành khác. [Lượt chạy](https://github.com/thanhhuydev712/E-Commerce/actions/runs/51970794219) |

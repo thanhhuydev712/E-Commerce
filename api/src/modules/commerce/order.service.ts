@@ -7,7 +7,11 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
-import { Prisma } from '../../../generated/prisma-v2/index.js';
+import {
+  Prisma,
+  type Order,
+  type OrderItem,
+} from '../../../generated/prisma-v2/index.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import type { DbTransaction } from '../../common/database.js';
 import { CommerceService } from './commerce.service.js';
@@ -729,6 +733,93 @@ export class OrderService {
       throw new ConflictException(
         'Stripe session must be expired before releasing stock',
       );
+    await this.releaseCancelledOrder(tx, order, status, staff);
+    await tx.paymentAttempt.updateMany({
+      where: {
+        paymentId: order.payment!.id,
+        status: { in: ['CREATED', 'PENDING', 'UNKNOWN'] },
+      },
+      data: { status: 'CANCELLED', settledAt: new Date() },
+    });
+    await tx.payment.updateMany({
+      where: { id: order.payment!.id, capturedAmount: 0n },
+      data: { status: 'UNPAID', version: { increment: 1 } },
+    });
+  }
+
+  /** Caller verifies the GHN cancellation, READY shipment and shared user lock. */
+  async closePrepaidBeforeDispatch(
+    tx: DbTransaction,
+    id: string,
+    method: 'STRIPE' | 'REPLACEMENT',
+    staff: { actorId: string; reason: string },
+  ) {
+    const order = await tx.order.findUniqueOrThrow({
+      where: { id },
+      include: {
+        orderItems: true,
+        payment: { include: { paymentAttempts: true } },
+      },
+    });
+    if (order.status === 'CANCELLED') return;
+    const payment = order.payment;
+    if (
+      order.status !== 'PROCESSING' ||
+      (order.pricingSnapshot as { method?: string } | null)?.method !==
+        method ||
+      order.currencyCode !== 'VND' ||
+      payment?.currencyCode !== order.currencyCode ||
+      payment.status !== 'PAID' ||
+      payment.amountDue !== order.grandTotal ||
+      payment.capturedAmount !== order.grandTotal ||
+      payment.refundedAmount !== 0n
+    )
+      throw new ConflictException('Kiểm tra thanh toán trước khi hủy đơn.');
+    if (method === 'STRIPE') {
+      const attempt = payment.paymentAttempts[0];
+      if (
+        order.grandTotal <= 0n ||
+        payment.paymentAttempts.length !== 1 ||
+        attempt?.provider !== 'STRIPE' ||
+        attempt.method !== 'CARD' ||
+        attempt.status !== 'SUCCEEDED' ||
+        !attempt.providerIntentId ||
+        (await tx.refund.count({
+          where: {
+            paymentId: payment.id,
+            status: { notIn: ['FAILED', 'CANCELLED'] },
+          },
+        }))
+      )
+        throw new ConflictException(
+          'Kiểm tra giao dịch và yêu cầu hoàn tiền của đơn.',
+        );
+      await tx.refund.create({
+        data: {
+          paymentId: payment.id,
+          amount: payment.capturedAmount,
+          currencyCode: payment.currencyCode,
+          reason: staff.reason,
+          status: 'REQUESTED',
+          requestedBy: staff.actorId,
+          idempotencyKey: 'ghn-before-dispatch:' + id,
+        },
+      });
+    } else if (order.grandTotal !== 0n || payment.paymentAttempts.length) {
+      throw new ConflictException(
+        'Đơn đổi hàng phải có giá trị thanh toán bằng 0.',
+      );
+    }
+    await this.releaseCancelledOrder(tx, order, 'CANCELLED', staff);
+  }
+
+  private async releaseCancelledOrder(
+    tx: DbTransaction,
+    order: Order & { orderItems: OrderItem[] },
+    status: 'CANCELLED' | 'EXPIRED',
+    staff?: { actorId: string; reason: string },
+  ) {
+    const { id, userId } = order;
     for (const productId of [
       ...new Set(
         (
@@ -808,17 +899,6 @@ export class OrderService {
         entityType: 'ORDER',
         entityId: id,
       },
-    });
-    await tx.paymentAttempt.updateMany({
-      where: {
-        paymentId: order.payment!.id,
-        status: { in: ['CREATED', 'PENDING', 'UNKNOWN'] },
-      },
-      data: { status: 'CANCELLED', settledAt: new Date() },
-    });
-    await tx.payment.updateMany({
-      where: { id: order.payment!.id, capturedAmount: 0n },
-      data: { status: 'UNPAID', version: { increment: 1 } },
     });
   }
 }

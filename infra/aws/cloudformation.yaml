@@ -232,7 +232,7 @@ Resources:
   AppSecurityGroup:
     Type: AWS::EC2::SecurityGroup
     Properties:
-      GroupDescription: Conditional public HTTP/HTTPS; management uses SSM.
+      GroupDescription: Public HTTP ACME/redirect and HTTPS only; management uses SSM.
       VpcId: !Ref Vpc
       SecurityGroupIngress: !If
         - AllowPublicIngress
@@ -456,12 +456,16 @@ Resources:
                 Action: s3:GetObjectVersion
                 Resource: !Sub 'arn:${AWS::Partition}:s3:::${BootstrapBucket}/${BootstrapKey}'
                 Condition: {StringEquals: {'s3:VersionId': !Ref BootstrapVersionId}}
-              - Sid: ReadExactlyTwoEnvironmentParameters
+              - Sid: ReadOnlyEnvironmentParameters
                 Effect: Allow
                 Action: ssm:GetParameter
                 Resource:
                   - !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${ProjectName}/${EnvironmentName}/runtime-env'
                   - !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${ProjectName}/${EnvironmentName}/migration-env'
+                  - !If
+                    - IsProduction
+                    - !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${ProjectName}/${EnvironmentName}/staff-runtime-env'
+                    - !Ref AWS::NoValue
               - Sid: DecryptOnlyThoseSecureStringsThroughSsm
                 Effect: Allow
                 Action: kms:Decrypt
@@ -472,6 +476,10 @@ Resources:
                     kms:EncryptionContext:PARAMETER_ARN:
                       - !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${ProjectName}/${EnvironmentName}/runtime-env'
                       - !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${ProjectName}/${EnvironmentName}/migration-env'
+                      - !If
+                        - IsProduction
+                        - !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${ProjectName}/${EnvironmentName}/staff-runtime-env'
+                        - !Ref AWS::NoValue
               - Sid: WriteExistingLogGroups
                 Effect: Allow
                 Action: [logs:CreateLogStream, logs:PutLogEvents, logs:DescribeLogStreams]
@@ -780,6 +788,9 @@ Outputs:
   ReleasePrefix: {Value: !Sub 'releases/${EnvironmentName}/'}
   RuntimeParameterName: {Value: !Sub '/${ProjectName}/${EnvironmentName}/runtime-env'}
   MigrationParameterName: {Value: !Sub '/${ProjectName}/${EnvironmentName}/migration-env'}
+  StaffRuntimeParameterName:
+    Condition: IsProduction
+    Value: !Sub '/${ProjectName}/${EnvironmentName}/staff-runtime-env'
   RuntimeSecretsKmsKeyArn: {Value: !GetAtt RuntimeSecretsKey.Arn}
   GitHubReleaseRoleArn: {Value: !GetAtt GitHubReleaseRole.Arn}
   GitHubDeployRoleArn:

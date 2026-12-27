@@ -81,6 +81,8 @@ export type OrderDetail = {
     number: string;
     shippedAt: string | null;
     providerShipmentId?: string | null;
+    ghnCancelPending?: boolean;
+    ghnReturnRequested?: boolean;
     ghnRequest?: {
       province: string;
       ward: string;

@@ -2,6 +2,8 @@
 
 Website hiện tại trên AWS là môi trường staging. Cổng bán hàng dùng HTTPS, tài khoản khách và quy trình COD. Cổng nhân viên dùng origin, khóa JWT và vai trò database riêng trên cùng database kinh doanh. Chọn đúng tệp cấu hình và image đã qua CI theo digest trước khi khởi động.
 
+[Cấu hình AWS production](../infra/aws/production/README.md) · [Mẫu nhập danh mục](CATALOG_INPUT.md) · [Thiết lập GHN](GHN_ONBOARDING.md)
+
 ## Dữ liệu và cấu hình bắt buộc
 
 - Dùng PostgreSQL riêng với TLS `verify-full`, sao lưu tự động và kế hoạch khôi phục. Chạy migration bằng tài khoản chuyên trách và đồng bộ quyền ứng dụng bằng `npm run seed:access`. Quyền đọc dấu kiểm tra trong `audit_logs` cần có ở cả hai vai trò runtime. API từ chối khởi động nếu database chứa dấu do seed catalog mẫu của repo tạo. Giữ nhật ký để đối soát.
@@ -15,7 +17,7 @@ Website hiện tại trên AWS là môi trường staging. Cổng bán hàng dù
 Mỗi tệp Compose env đặt `DEPLOY_ENVIRONMENT=production` và trỏ đến thư mục cấu hình, chứng chỉ và origin tương ứng. Cổng khách dùng `production-runtime.env` và `production-migration.env`. Cổng nhân viên dùng `staff-runtime.env`. Cất các tệp runtime ngoài Git. Cả hai cổng giữ allowlist API bật và có `INTERACTIVE_DEMO=false`.
 
 ```sh
-docker compose --env-file /path/to/customer.compose.env -f compose.deploy.yaml -f compose.accounts.yaml -f compose.cod.yaml config --quiet
+docker compose --env-file /path/to/customer.compose.env -f compose.deploy.yaml -f compose.accounts.yaml config --quiet
 docker compose --env-file /path/to/staff.compose.env -f compose.deploy.yaml -f compose.staff.yaml config --quiet
 ```
 
@@ -23,4 +25,4 @@ Triển khai hai cấu hình đã kiểm tra vào hạ tầng dành cho producti
 
 Nghiệm thu trọn luồng đăng ký, xác thực, đặt COD, giữ tồn, bàn giao, giao hàng, hủy hoặc hoàn, đối soát và hậu mãi trên HTTPS. Đối chiếu số tiền, số dư kho, mã vận đơn và nhật ký. Mở nhận đơn sau khi hai cổng và các quy trình này đạt. [Checklist mở bán](SANDBOX_ACCEPTANCE.md)
 
-Workflow AWS hiện hữu nhắm đến staging và dùng tham số hạ tầng staging. Stack production, bộ dữ liệu đã duyệt và thông tin xác thực nhà cung cấp là đầu vào của lần triển khai bán hàng.
+Khi có dữ liệu và chính sách đã duyệt, bổ sung overlay COD cho cổng khách trong đợt nghiệm thu trước khi mở nhận đơn. Release AWS có cấu hình xuất bản image production sau CI. Lần triển khai bán hàng cần stack production và thao tác qua quyền vận hành riêng.

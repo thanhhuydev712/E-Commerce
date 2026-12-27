@@ -4,7 +4,7 @@ x-cloud-logging: &cloud-logging
   options:
     awslogs-region: ${AWS_REGION:?Set AWS region}
     awslogs-group: ${CONTAINER_LOG_GROUP:?Set stack container log group}
-    awslogs-stream: ${DEPLOY_ENVIRONMENT}-containers
+    awslogs-stream: ${CONTAINER_LOG_STREAM_PREFIX:-${DEPLOY_ENVIRONMENT}}-containers
     awslogs-multiline-pattern: ^$
 services:
   migrate:
@@ -13,25 +13,25 @@ services:
       options:
         awslogs-region: ${AWS_REGION}
         awslogs-group: ${CONTAINER_LOG_GROUP}
-        awslogs-stream: ${DEPLOY_ENVIRONMENT}-migrate
+        awslogs-stream: ${CONTAINER_LOG_STREAM_PREFIX:-${DEPLOY_ENVIRONMENT}}-migrate
   api:
     logging: !override
       <<: *cloud-logging
       options:
         awslogs-region: ${AWS_REGION}
         awslogs-group: ${CONTAINER_LOG_GROUP}
-        awslogs-stream: ${DEPLOY_ENVIRONMENT}-api
+        awslogs-stream: ${CONTAINER_LOG_STREAM_PREFIX:-${DEPLOY_ENVIRONMENT}}-api
   front:
     logging: !override
       <<: *cloud-logging
       options:
         awslogs-region: ${AWS_REGION}
         awslogs-group: ${CONTAINER_LOG_GROUP}
-        awslogs-stream: ${DEPLOY_ENVIRONMENT}-front
+        awslogs-stream: ${CONTAINER_LOG_STREAM_PREFIX:-${DEPLOY_ENVIRONMENT}}-front
   nginx:
     logging: !override
       <<: *cloud-logging
       options:
         awslogs-region: ${AWS_REGION}
         awslogs-group: ${CONTAINER_LOG_GROUP}
-        awslogs-stream: ${DEPLOY_ENVIRONMENT}-nginx
+        awslogs-stream: ${CONTAINER_LOG_STREAM_PREFIX:-${DEPLOY_ENVIRONMENT}}-nginx

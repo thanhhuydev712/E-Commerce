@@ -1,5 +1,7 @@
 # AWS foundation có thể review trước khi có tài khoản/domain
 
+Môi trường bán hàng dùng [hướng dẫn và tham số production riêng](production/README.md). Các bước staging bên dưới ghi lại hạ tầng đang phục vụ nghiệm thu.
+
 **Kết quả thực tế 19/11/2026:** 42 tài nguyên đã tạo, sửa bootstrap và reconcile tới `UPDATE_COMPLETE`; EC2/EIP giữ nguyên sau stop/start, SSM Online, Docker/Compose/CloudWatch hoạt động, RDS private mã hóa available/backup1 ngày. Bundle sửa là S3 version mới được pin/checksum. Không chạy CREATE hoặc tạo lại bucket cho môi trường này. [Audit](../../docs/verification/2026-11-19-aws-staging-foundation.json); state/outputs và8 GitHub variables chuẩn bị dưới `infra/.local/` (chưa cập nhật GitHub). Chưa phát hành app, tạo schema/roles/secrets, đổi DNS hoặc cấp HTTPS; cần xác nhận SNS email subscription. Các bước “chưa có account/chưa provision” bên dưới mô tả giai đoạn chuẩn bị trước đây.
 
 **Tiếp nối 19/11/2026:** người dùng đã duyệt Execute foundation staging tại Sydney, giữ Free plan. Hai lần tạo đã rollback vì SSM regex và giới hạn backup RDS; đã sửa pattern SSM và thêm `DbBackupRetentionDays` (mặc định 7, candidate Free plan showcase dùng 1). Xem [trạng thái thực tế](../../docs/PROJECT_STATUS.md) trước khi chạy lệnh. Nội dung “chưa có account/chưa provision” ở các mốc chuẩn bị phía dưới là lịch sử; foundation thành công cũng chưa đồng nghĩa website/app/HTTPS đã triển khai.

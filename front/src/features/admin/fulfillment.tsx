@@ -3,6 +3,7 @@ import { useState } from "react";
 import { api } from "@/src/catalog/api-client";
 import { money } from "@/src/catalog/model";
 import { Action } from "./common";
+import { latestGhnStatus } from "./phase4";
 import type { OrderDetail } from "./orders";
 
 const steps = {
@@ -49,12 +50,25 @@ function availableSteps(order: OrderDetail): Step[] {
   )
     return [];
   const shipment = order.shipments[0];
+  const boundGhn =
+    shipment?.carrierCode === "GHN" && !!shipment.providerShipmentId;
+  const carrierStatus = boundGhn ? latestGhnStatus(shipment) : undefined;
+  const carrierClosing =
+    boundGhn &&
+    (shipment.ghnCancelPending ||
+      shipment.ghnReturnRequested ||
+      shipment.shipmentEvents.some((event) => event.status === "GHN_CANCEL") ||
+      carrierStatus === "GHN_WAITING_TO_RETURN" ||
+      carrierStatus === "GHN_RETURN" ||
+      carrierStatus === "GHN_RETURNED");
   if (
     order.status === "PROCESSING" &&
     shipment?.status === "DELIVERED" &&
     order.payment?.status === "PENDING"
   )
-    return ["SETTLE"];
+    return !boundGhn || (carrierStatus === "GHN_DELIVERED" && !carrierClosing)
+      ? ["SETTLE"]
+      : [];
   const prepaid = order.method !== "COD";
   if (order.payment?.status !== (prepaid ? "PAID" : "UNPAID")) return [];
   if (!shipment && order.status === "CONFIRMED") {
@@ -72,8 +86,26 @@ function availableSteps(order: OrderDetail): Step[] {
         : ["PACK", "CANCEL"];
   }
   if (order.status !== "PROCESSING") return [];
+  if (boundGhn) {
+    if (
+      (shipment.status === "SHIPPED" || shipment.status === "FAILED") &&
+      carrierStatus === "GHN_RETURNED" &&
+      shipment.shippedAt
+    )
+      return ["RETURN"];
+    if (carrierClosing) return [];
+    if (shipment.status === "SHIPPED")
+      return carrierStatus === "GHN_DELIVERED" ? ["DELIVER"] : ["FAIL"];
+    if (shipment.status === "FAILED")
+      return carrierStatus === "GHN_DELIVERED" ? [] : ["RETRY"];
+  }
   switch (shipment?.status) {
     case "READY":
+      if (
+        shipment.ghnCancelPending ||
+        shipment.shipmentEvents.some((event) => event.status === "GHN_CANCEL")
+      )
+        return [];
       return prepaid || shipment.ghnRequest ? ["SHIP"] : ["SHIP", "CANCEL"];
     case "SHIPPED":
       return ["DELIVER", "FAIL"];
@@ -98,7 +130,13 @@ function payload(step: Step, order: OrderDetail, data: FormData) {
     const reason = field("reason");
     if (Array.from(reason).length < 3)
       throw Error("Lý do phải có ít nhất 3 ký tự.");
-    return { ...operation, reason };
+    return step === "RETURN"
+      ? {
+          ...operation,
+          reason,
+          receivedIntact: field("receivedIntact") === "on",
+        }
+      : { ...operation, reason };
   }
   if (step === "SETTLE" || (step === "DELIVER" && order.method === "COD")) {
     const amount = field("amount");
@@ -142,7 +180,7 @@ export function Fulfillment({
   const description =
     prepaid && step === "DELIVER"
       ? "Xác nhận kiện trả trước đã tới người nhận."
-      : prepaid && step === "RETURN"
+      : order.method === "STRIPE" && step === "RETURN"
         ? "Nhận hàng nguyên vẹn và chuyển yêu cầu hoàn tiền cho kế toán."
         : stepDescription;
   const financial = (step === "DELIVER" && !prepaid) || settling;
@@ -234,7 +272,7 @@ export function Fulfillment({
         )}
         {step === "RETURN" && (
           <label>
-            <input type="checkbox" required />
+            <input type="checkbox" name="receivedIntact" required />
             Đã nhận đủ hàng và kiểm tra tất cả sản phẩm còn nguyên vẹn.
           </label>
         )}
