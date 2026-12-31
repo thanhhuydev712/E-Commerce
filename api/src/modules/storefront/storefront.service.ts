@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma-v2/index.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { normalizeStorefrontPresentation } from './storefront-presentation.js';
 
 type Variant = {
   id: string;
@@ -114,10 +115,7 @@ export class StorefrontService {
         take: 100,
       }),
     ]);
-    const config = (presentation?.value ?? {}) as Record<
-      string,
-      Prisma.JsonValue
-    >;
+    const config = normalizeStorefrontPresentation(presentation?.value);
     const bannerMetadata = (
       Array.isArray(config.bannerCampaigns) ? config.bannerCampaigns : []
     ) as { id: string; title: string; subtitle: string }[];

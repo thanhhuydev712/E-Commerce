@@ -102,4 +102,72 @@ describe('Storefront snapshot', () => {
     db.banner.findMany.mockRejectedValueOnce(new Error('database unavailable'));
     await expect(service.snapshot()).rejects.toThrow('database unavailable');
   });
+
+  it('returns empty presentation lists before the first seed', async () => {
+    const { db, raw, service } = fixture();
+    raw.mockResolvedValue([]);
+    db.storeSetting.findUnique.mockResolvedValueOnce(null);
+
+    const snapshot = await service.snapshot();
+
+    expect(snapshot).toMatchObject({
+      products: [],
+      categories: [],
+      articles: [],
+      pages: [],
+      presentation: {
+        heroCampaigns: [],
+        featuredDeals: [],
+        upgradeProducts: [],
+        collectionTabs: [],
+        partnerBrands: [],
+        bannerCampaigns: [],
+        shelves: [],
+        storeMenu: [],
+        showrooms: [],
+        paymentMethods: [],
+        categories: [],
+      },
+    });
+    expect(snapshot.presentation).not.toHaveProperty('shipping');
+  });
+
+  it('normalizes invalid list fields without overwriting configured content', async () => {
+    const { db, service } = fixture();
+    const value = {
+      partnerBrands: ['ASUS', null, 42],
+      showrooms: null,
+      storeMenu: 'invalid',
+      collectionTabs: [{ id: 'computers', label: 'PC' }],
+      shipping: { standard: '30000', express: '50000', freeAbove: '3000000' },
+    };
+    db.storeSetting.findUnique.mockResolvedValueOnce({ value });
+
+    const snapshot = await service.snapshot();
+
+    expect(snapshot.presentation).toMatchObject({
+      partnerBrands: ['ASUS'],
+      showrooms: [],
+      storeMenu: [],
+      collectionTabs: value.collectionTabs,
+      shipping: value.shipping,
+    });
+    expect(value.partnerBrands).toEqual(['ASUS', null, 42]);
+    expect(value.showrooms).toBeNull();
+    expect(value).not.toHaveProperty('featuredDeals');
+  });
+
+  it.each([{ value: 'invalid' }, { value: [] }, { value: null }])(
+    'returns an object when stored presentation JSON is not an object: $value',
+    async ({ value }) => {
+      const { db, service } = fixture();
+      db.storeSetting.findUnique.mockResolvedValueOnce({ value });
+      const snapshot = await service.snapshot();
+      expect(snapshot.presentation).toMatchObject({
+        partnerBrands: [],
+        showrooms: [],
+        storeMenu: [],
+      });
+    },
+  );
 });

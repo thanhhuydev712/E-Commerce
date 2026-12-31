@@ -96,7 +96,14 @@ Luồng: build image → DB healthy → job `migrate` áp history dành riêng c
 
 [Preflight](../api/scripts/migrate-docker.cjs) từ chối DB có bảng nhưng chưa có history phù hợp, history legacy/trộn legacy hoặc baseline chưa hoàn tất/đã rollback. Nếu thấy `FRESH_DOCKER_HISTORY_REQUIRED` hoặc `EMPTY_DOCKER_DATABASE_REQUIRED`, dừng và xác minh DB đích; không reset hoặc tự đánh dấu migration applied để bỏ qua guard. Guard không thay thế backup hay phân quyền DB.
 
-Kiểm chưa có dữ liệu demo vẫn phải phân biệt với lỗi kết nối. Để nạp dữ liệu mẫu vào **chỉ DB Docker mới**:
+Kiểm chưa có dữ liệu demo vẫn phải phân biệt với lỗi kết nối. Nếu tất cả container đã healthy nhưng catalog trống, kiểm tra endpoint
+`http://localhost:8080/api/v1/storefront`. Migration chỉ tạo cấu trúc database;
+nó không tạo sản phẩm hoặc setting `storefront.presentation`. Khi chưa seed,
+API trả các danh sách nội dung chưa có dưới dạng mảng rỗng để giao diện không
+lỗi khi duyệt `partnerBrands` hoặc `showrooms`. Điều này không thay thế seed
+để có sản phẩm, chính sách và cấu hình giao hàng của lab.
+
+Để nạp dữ liệu mẫu vào **chỉ DB Docker mới**:
 
 ```powershell
 docker compose --env-file .env.docker --profile tools run --rm seed
